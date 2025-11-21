@@ -17,17 +17,26 @@
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
         .drop-zone-active { border-color: #3b82f6 !important; background: rgba(59, 130, 246, 0.1) !important; }
         .code-box { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+        
     </style>
 </head>
-<body class="h-screen flex flex-col overflow-hidden">
-    <header class="glass-panel m-3 p-4 flex justify-between items-center shrink-0 h-16">
+<body class="h-screen flex flex-col overflow-hidden relative">
+    
+    <!-- 顶部 Header -->
+    <header class="glass-panel m-3 p-4 flex justify-between items-center shrink-0 h-16 z-10">
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-lg"><i class="fa-solid fa-brain text-white text-xl"></i></div>
             <div><h1 class="text-xl font-bold text-white tracking-wide">多智能体脑图分析系统</h1><p id="model-info" class="text-xs text-gray-400">Powered by Loading... | Niivue Integrated</p></div>
         </div>
+        <!-- 新增：时间轴触发按钮 -->
+        <button id="timelineToggleBtn" class="hidden bg-slate-700 hover:bg-slate-600 text-blue-300 px-3 py-2 rounded border border-slate-600 transition text-xs font-bold gap-2 items-center">
+            <i class="fa-solid fa-list-ul"></i> 查看详细追踪
+        </button>
     </header>
 
-    <div class="flex flex-1 gap-3 px-3 pb-3 overflow-hidden">
+    <!-- 主布局 (保持你原有的结构不变) -->
+    <div class="flex flex-1 gap-3 px-3 pb-3 overflow-hidden z-0">
+        <!-- 左侧控制区 -->
         <div class="w-4/12 flex flex-col gap-3 h-full min-h-0">
             <div class="glass-panel p-4 shrink-0">
                 <div id="dropZone" class="relative border-2 border-dashed border-slate-600 rounded-xl h-24 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-blue-500 hover:bg-slate-800/50 group">
@@ -54,6 +63,7 @@
             </div>
         </div>
 
+        <!-- 右侧显示区 (保留原有的 Planner 和 Executer 输出框) -->
         <div class="w-8/12 flex flex-col gap-3 h-full min-h-0">
             <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0">
                 <h3 class="text-purple-400 font-bold text-sm mb-2"><i class="fa-solid fa-sitemap mr-2"></i>Planner Output</h3>
@@ -73,165 +83,293 @@
         </div>
     </div>
 
-    <script>
-    (async function(){
-    try {
-          const infoResp = await fetch('/info');
-          if (infoResp.ok) {
-              const infoData = await infoResp.json();
-              const modelName = infoData.model_name || 'Unknown Model';
-              // 更新页面顶部的文字
-              const infoEl = document.getElementById('model-info');
-              if (infoEl) {
-                  infoEl.innerHTML = `Powered by <span class="text-blue-400 font-bold">${modelName}</span> | Niivue Integrated`;
-              }
-          }
-      } catch (e) {
-          console.warn("无法获取模型信息:", e);
-      }
-      const nv = new niivue.Niivue({backColor:[0,0,0,1], show3Dcrosshair:true});
-      nv.attachTo('gl');
-      let selectedFileRaw = null;
-      let selectedFile = null; // sanitized File object we'll actually send
-      let myChart = null;
+    <!-- ================= 修正版：时间轴抽屉 (Drawer) ================= -->
+    <!-- 1. 遮罩层 (保持不变) -->
+    <div id="drawerOverlay" class="fixed inset-0 bg-black/50 hidden z-40 backdrop-blur-sm transition-opacity"></div>
+    
+    <!-- 2. 侧边触发条 (The Strip/Handle) - 平时就显示这个小条 -->
+    <button id="drawerHandle" class="fixed right-0 top-1/2 -translate-y-1/2 bg-slate-800 hover:bg-blue-600 text-gray-400 hover:text-white w-8 h-32 rounded-l-xl border-l border-t border-b border-slate-600 shadow-lg z-[100] flex items-center justify-center transition-all duration-300 group cursor-pointer translate-x-full">
+        <div class="flex flex-col items-center gap-4">
+            <i class="fa-solid fa-chevron-left text-xs group-hover:animate-pulse"></i>
+            <!-- 使用 writing-mode 让中文竖排，text-orientation: upright 让字正过来 -->
+                <span class="text-xs font-bold tracking-widest text-blue-300" style="writing-mode: vertical-rl; text-orientation: upright;">
+                    展示运行时间线
+                </span>
+        </div>
+    </button>
 
-      const fileInput = document.getElementById('fileInput');
-      const fileNameEl = document.getElementById('fileName');
-      const fileInfoPanel = document.getElementById('fileInfoPanel');
-      const canvasPlaceholder = document.getElementById('canvas-placeholder');
-      const plannerOutputEl = document.getElementById('planner-output');
-      const executerOutputEl = document.getElementById('executer-output');
-      const textResultEl = document.getElementById('textResult');
-      const startBtn = document.getElementById('startBtn');
+    <!-- 3. 抽屉本体 - 关键修改：默认加上 translate-x-full 让它飞到屏幕外 -->
+    <div id="timelineDrawer" class="fixed top-0 right-0 h-full w-96 bg-slate-900 border-l border-slate-700 shadow-2xl transform transition-transform duration-300 translate-x-full z-50 flex flex-col">
+        <div class="p-4 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+            <h3 class="text-white font-bold"><i class="fa-solid fa-timeline mr-2 text-blue-400"></i>执行时间轴</h3>
+            <button id="closeDrawerBtn" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+        </div>
+        
+        <div class="flex-1 overflow-y-auto p-4 relative">
+            <!-- 垂直连线 -->
+            <div class="absolute left-8 top-4 bottom-4 w-0.5 bg-slate-700/50"></div>
+            <!-- 时间轴容器 -->
+            <div id="timelineContent" class="flex flex-col gap-6">
+                <p class="text-gray-500 text-center text-xs mt-10">暂无执行数据</p>
+            </div>
+        </div>
+    </div>
 
-      function appendExecLog(text) {
-        executerOutputEl.innerText = (executerOutputEl.innerText + "\n\n" + text).trim();
-        executerOutputEl.parentElement.scrollTop = executerOutputEl.parentElement.scrollHeight;
-      }
-
-      fileInput.addEventListener('change', (e) => {
-          if(e.target.files.length) {
-            selectedFileRaw = e.target.files[0];
-            // sanitize filename to avoid full-path from old browsers / windows
-            const safeName = (selectedFileRaw.name || 'upload.nii').split('\\').pop().split('/').pop();
-            selectedFile = new File([selectedFileRaw], safeName, { type: selectedFileRaw.type || 'application/octet-stream' });
-
-            fileNameEl.textContent = safeName;
-            fileInfoPanel.classList.remove('hidden');
-            fileInfoPanel.classList.add('flex');
-
-            // preview via Niivue
-            const url = URL.createObjectURL(selectedFile);
-            nv.loadVolumes([{url:url, name:safeName}]);
-            canvasPlaceholder.style.display = 'none';
-            appendExecLog(`Picked file: ${safeName} (${selectedFile.size} bytes)`);
-          }
-      });
-
-      // Allow clicking the whole drop zone to open file picker (already done by input), add dragover style
-      const dropZone = document.getElementById('dropZone');
-      dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drop-zone-active'); });
-      dropZone.addEventListener('dragleave', (e) => { dropZone.classList.remove('drop-zone-active'); });
-      dropZone.addEventListener('drop', (e) => {
-        e.preventDefault(); dropZone.classList.remove('drop-zone-active');
-        if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-          const f = e.dataTransfer.files[0];
-          // mimic selecting file
-          fileInput.files = e.dataTransfer.files;
-          fileInput.dispatchEvent(new Event('change'));
-        }
-      });
-
-      startBtn.addEventListener('click', async () => {
-        if(!selectedFile) return alert("请先上传文件");
-        const btn = startBtn;
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 分析中...';
-
-        // reset displays
-        if(myChart) { myChart.destroy(); myChart = null; }
-        textResultEl.classList.add('hidden');
-        plannerOutputEl.innerText = "Thinking...";
-        executerOutputEl.innerText = "Executing...";
-
-        const formData = new FormData();
-        formData.append('query', document.getElementById('userQuery').value || '');
-        // send the sanitized File object to ensure safe filename server-side
-        formData.append('file', selectedFile, selectedFile.name);
-
+<script>
+    // 等待页面完全加载后再执行
+    document.addEventListener('DOMContentLoaded', async () => {
+        
+        // ================= 1. 系统信息获取 =================
+        const infoEl = document.getElementById('model-info');
         try {
-            const resp = await fetch('/analyze', { method: 'POST', body: formData });
-            // if server returned non-JSON, capture text
-            if (!resp.ok) {
-                const text = await resp.text();
-                appendExecLog(`HTTP ${resp.status}: ${text}`);
-                plannerOutputEl.innerText = "Planner: (no response due to HTTP error)";
-                throw new Error(`Server returned HTTP ${resp.status}`);
+            const infoResp = await fetch('/info');
+            if (infoResp.ok) {
+                const infoData = await infoResp.json();
+                const modelName = infoData.model_name || 'Unknown Model';
+                if (infoEl) infoEl.innerHTML = `Powered by <span class="text-blue-400 font-bold">${modelName}</span> | Niivue Integrated`;
             }
-            const data = await resp.json();
+        } catch (e) {
+            console.warn("Info fetch failed", e);
+        }
 
-            // show planner & executor outputs (pretty)
-            plannerOutputEl.innerText = JSON.stringify(data.planner_output ?? {}, null, 2);
-            executerOutputEl.innerText = data.execution_logs ?? "No logs.";
+        // ================= 2. Niivue 初始化 =================
+        const nv = new niivue.Niivue({backColor:[0,0,0,1], show3Dcrosshair:true});
+        nv.attachTo('gl');
 
-            // show any checked_path / file_size to help debug server-side saving
-            if (data.checked_path || data.file_size !== undefined) {
-                appendExecLog(`Server saved path: ${data.checked_path ?? 'N/A'} (size: ${data.file_size ?? 'N/A'})`);
+        // ================= 3. 变量声明 =================
+        let selectedFile = null;
+        let myChart = null;
+        
+        // DOM 元素
+        const dropZone = document.getElementById('dropZone'); // 🔥 补回丢失的 dropZone
+        const fileInput = document.getElementById('fileInput');
+        const fileNameEl = document.getElementById('fileName');
+        const fileInfoPanel = document.getElementById('fileInfoPanel');
+        const canvasPlaceholder = document.getElementById('canvas-placeholder');
+        const startBtn = document.getElementById('startBtn');
+        const plannerOutputEl = document.getElementById('planner-output');
+        const executerOutputEl = document.getElementById('executer-output');
+        const textResultEl = document.getElementById('textResult');
+        
+        // 抽屉相关元素
+        const timelineDrawer = document.getElementById('timelineDrawer');
+        const drawerOverlay = document.getElementById('drawerOverlay');
+        const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+        const drawerHandle = document.getElementById('drawerHandle');
+        const timelineContent = document.getElementById('timelineContent');
+
+        // ================= 4. 抽屉逻辑 =================
+        function openDrawer() {
+            timelineDrawer.classList.remove('translate-x-full');
+            timelineDrawer.classList.add('translate-x-0');
+            drawerOverlay.classList.remove('hidden');
+            if(drawerHandle) drawerHandle.classList.add('translate-x-full'); 
+        }
+
+        function closeDrawer() {
+            timelineDrawer.classList.remove('translate-x-0');
+            timelineDrawer.classList.add('translate-x-full');
+            drawerOverlay.classList.add('hidden');
+            if(drawerHandle) drawerHandle.classList.remove('translate-x-full');
+        }
+
+        if (drawerHandle) drawerHandle.onclick = openDrawer;
+        if (closeDrawerBtn) closeDrawerBtn.onclick = closeDrawer;
+        if (drawerOverlay) drawerOverlay.onclick = closeDrawer;
+
+        // ================= 5. 🔥 文件上传与拖拽逻辑 (重点修复) =================
+        function appendExecLog(text) {
+            if(!executerOutputEl) return;
+            executerOutputEl.innerText = (executerOutputEl.innerText + "\n\n" + text).trim();
+            executerOutputEl.parentElement.scrollTop = executerOutputEl.parentElement.scrollHeight;
+        }
+
+        // 5.1 处理点击选择文件
+        fileInput.addEventListener('change', (e) => {
+            handleFileSelect(e.target.files);
+        });
+
+        // 5.2 处理拖拽样式
+        if (dropZone) {
+            dropZone.addEventListener('dragover', (e) => { 
+                e.preventDefault(); 
+                dropZone.classList.add('drop-zone-active'); 
+            });
+            dropZone.addEventListener('dragleave', (e) => { 
+                dropZone.classList.remove('drop-zone-active'); 
+            });
+            
+            // 5.3 处理拖拽释放
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault(); 
+                dropZone.classList.remove('drop-zone-active');
+                
+                if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                    // 将拖拽的文件赋值给 input，这样可以复用 change 事件逻辑
+                    fileInput.files = e.dataTransfer.files;
+                    // 手动触发 change 事件
+                    handleFileSelect(e.dataTransfer.files);
+                }
+            });
+        }
+
+        // 5.4 统一的文件处理函数
+        function handleFileSelect(files) {
+            if(files.length > 0) {
+                const raw = files[0];
+                // 简单的文件名清理
+                const safeName = (raw.name || 'upload.nii').split('\\').pop().split('/').pop();
+                selectedFile = new File([raw], safeName, { type: raw.type || 'application/octet-stream' });
+
+                // 更新 UI
+                fileNameEl.textContent = safeName;
+                fileInfoPanel.classList.remove('hidden');
+                fileInfoPanel.classList.add('flex');
+
+                // Niivue 预览
+                const url = URL.createObjectURL(selectedFile);
+                nv.loadVolumes([{url:url, name:safeName}]);
+                canvasPlaceholder.style.display = 'none';
+                
+                appendExecLog(`Picked file: ${safeName} (${(selectedFile.size/1024/1024).toFixed(2)} MB)`);
             }
+        }
+// ================= 6. 开始分析逻辑 (已修改显隐逻辑) =================
+        startBtn.addEventListener('click', async () => {
+            if(!selectedFile) return alert("请先上传文件");
+            
+            // --- UI 状态重置 ---
+            startBtn.disabled = true;
+            startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 分析中...';
+            
+            if(myChart) { myChart.destroy(); myChart = null; }
+            textResultEl.classList.add('hidden');
+            plannerOutputEl.innerText = "Thinking...";
+            executerOutputEl.innerText = "Executing...";
 
-            // show analysis results or error
-            const results = data.analysis_results ?? {};
-            if (results.error) {
-                appendExecLog(`❌ ERROR: ${results.error}`);
-                // show server error details if available
-                if (results.checked_path) appendExecLog(`Checked path: ${results.checked_path}`);
-                return;
+            // 🔥 关键动作 1：点击开始分析时，确保抽屉关闭，且按钮隐藏
+            // 先关抽屉
+            if(!timelineDrawer.classList.contains('translate-x-full')) {
+                closeDrawer();
             }
+            // 再强制把把手藏起来 (防止 closeDrawer 把它显示出来)
+            if(drawerHandle) drawerHandle.classList.add('translate-x-full');
 
-            // find metrics or visualization data
-            let metrics = null;
-            let vis = null;
-            for (let k in results) {
-                if (results[k] && typeof results[k] === 'object') {
-                    if (results[k].sigma_small_worldness !== undefined || results[k].clustering_coefficient !== undefined) {
-                        metrics = results[k];
-                    } else if (results[k].type === 'visualization_data') {
-                        vis = results[k];
-                        metrics = results[k].data || metrics;
+
+            const formData = new FormData();
+            formData.append('query', document.getElementById('userQuery').value || '');
+            formData.append('file', selectedFile, selectedFile.name);
+
+            try {
+                const resp = await fetch('/analyze', { method: 'POST', body: formData });
+                if (!resp.ok) throw new Error(`Server HTTP ${resp.status}`);
+                
+                const data = await resp.json();
+
+                plannerOutputEl.innerText = JSON.stringify(data.planner_output ?? {}, null, 2);
+                executerOutputEl.innerText = data.execution_logs ?? "No logs.";
+
+                // 🔥 关键动作 2：分析成功且有数据后，把按钮滑出来
+                if (data.structured_trace && data.structured_trace.length > 0) {
+                    renderTimeline(data.structured_trace);
+                    
+                    // 不要自动 openDrawer()，而是把把手显示出来让用户点
+                    if(drawerHandle) {
+                        drawerHandle.classList.remove('translate-x-full'); 
                     }
                 }
-            }
 
-            if (metrics) {
-                const ctx = document.getElementById('chartCanvas').getContext('2d');
-                const labels = Object.keys(metrics).filter(k => typeof metrics[k] === 'number');
-                const values = labels.map(k => metrics[k]);
-                // destroy previous chart if exists
-                if (myChart) myChart.destroy();
-                myChart = new Chart(ctx, {
-                    type: 'bar',
-                    data: {
-                        labels: labels,
-                        datasets: [{ label: 'Metrics', data: values }]
-                    },
-                    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
-                });
-            } else {
-                textResultEl.innerText = JSON.stringify(results, null, 2);
-                textResultEl.classList.remove('hidden');
-            }
+                const results = data.analysis_results ?? {};
+                if (results.error) {
+                    appendExecLog(`❌ ERROR: ${results.error}`);
+                    return; // 出错时不显示按钮
+                }
 
-        } catch (err) {
-            // show error details
-            appendExecLog(`Client Error: ${err.message}`);
-            alert("发生错误，请查看 Executer Logs 以获取详情。");
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-rocket"></i> 执行分析';
+                // (以下是绘图逻辑，保持不变)
+                let metrics = null;
+                for (let k in results) {
+                    if (results[k] && typeof results[k] === 'object') {
+                        if (results[k].sigma_small_worldness !== undefined || results[k].clustering_coefficient !== undefined) {
+                            metrics = results[k];
+                        } else if (results[k].type === 'visualization_data') {
+                            metrics = results[k].data || metrics;
+                        }
+                    }
+                }
+
+                if (metrics) {
+                    const ctx = document.getElementById('chartCanvas').getContext('2d');
+                    const labels = Object.keys(metrics).filter(k => typeof metrics[k] === 'number');
+                    const values = labels.map(k => metrics[k]);
+                    
+                    myChart = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [{ 
+                                label: 'Metrics', 
+                                data: values, 
+                                backgroundColor: 'rgba(59, 130, 246, 0.6)', 
+                                borderColor: '#3b82f6', 
+                                borderWidth: 1 
+                            }]
+                        },
+                        options: { 
+                            responsive: true, 
+                            maintainAspectRatio: false,
+                            scales: { y: { beginAtZero: true, grid: { color: '#334155' } } },
+                            plugins: { legend: { labels: { color: '#cbd5e1' } } }
+                        }
+                    });
+                } else {
+                    textResultEl.innerText = JSON.stringify(results, null, 2);
+                    textResultEl.classList.remove('hidden');
+                }
+
+            } catch (err) {
+                console.error(err);
+                appendExecLog(`Client Error: ${err.message}`);
+                alert("分析发生错误，请查看日志。");
+            } finally {
+                startBtn.disabled = false;
+                startBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> 执行分析';
+            }
+        });
+        // ================= 7. 时间轴渲染函数 =================
+        function renderTimeline(traceData) {
+            if (!traceData || traceData.length === 0) return;
+            timelineContent.innerHTML = ''; 
+            
+            traceData.forEach((step) => {
+                const isError = step.status === 'error';
+                const iconClass = isError ? 'fa-exclamation-circle' : 'fa-check';
+                const colorClass = isError ? 'bg-red-500' : 'bg-blue-500';
+                const borderColor = isError ? 'border-red-500/30' : 'border-blue-500/30';
+                
+                const html = `
+                <div class="relative pl-10 group">
+                    <div class="absolute left-2 top-0 w-8 h-8 rounded-full ${colorClass} flex items-center justify-center shadow-lg z-10 border-4 border-slate-900">
+                        <i class="fa-solid ${iconClass} text-white text-xs"></i>
+                    </div>
+                    <div class="bg-slate-800/50 border ${borderColor} rounded-lg p-3 hover:bg-slate-800 transition">
+                        <div class="flex justify-between items-start mb-1">
+                            <h4 class="font-bold text-sm text-blue-200">${step.function}</h4>
+                            <span class="text-xs bg-slate-900 px-2 py-0.5 rounded text-gray-400">${step.duration_sec}s</span>
+                        </div>
+                        <div class="text-xs text-gray-400 font-mono mb-2 truncate">
+                            Input: ${JSON.stringify(step.inputs).substring(0, 50)}...
+                        </div>
+                        ${step.internal_logs ? `<div class="mt-2 p-2 bg-slate-900 rounded text-[10px] font-mono text-gray-400 overflow-x-auto border border-slate-700/50 max-h-32 overflow-y-auto">${step.internal_logs}</div>` : ''}
+                        <div class="mt-2 pt-2 border-t border-slate-700/50 text-xs text-green-400">
+                           Output: ${step.output_summary ? (step.output_summary.type || 'Object') : 'void'}
+                        </div>
+                        ${isError ? `<div class="mt-2 text-red-400 text-xs font-bold">Error: ${step.error}</div>` : ''}
+                    </div>
+                </div>`;
+                timelineContent.innerHTML += html;
+            });
         }
-      });
-
-    })();
+    });
     </script>
 </body>
 </html>
