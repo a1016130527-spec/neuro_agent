@@ -1,0 +1,18 @@
+# 忽略巨大的模型权重文件夹 (这是造成你 commit 慢的元凶)
+model_weights/
+
+# 忽略所有日志文件
+*.log
+
+# 忽略 Miniconda 安装包 (不需要传到代码库)
+Miniconda3-latest-Linux-x86_64.sh
+
+# 忽略 Python 缓存
+__pycache__/
+*.pyc
+
+# 忽略临时数据
+temp_data/
+
+# 忽略 VS Code 设置 (可选)
+.vscode/
