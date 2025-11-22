@@ -234,107 +234,158 @@
                 appendExecLog(`Picked file: ${safeName} (${(selectedFile.size/1024/1024).toFixed(2)} MB)`);
             }
         }
-// ================= 6. 开始分析逻辑 (已修改显隐逻辑) =================
+// ================= 6. 开始分析逻辑 (流式版) =================
         startBtn.addEventListener('click', async () => {
             if(!selectedFile) return alert("请先上传文件");
             
-            // --- UI 状态重置 ---
+            // 重置 UI
             startBtn.disabled = true;
             startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 分析中...';
-            
             if(myChart) { myChart.destroy(); myChart = null; }
             textResultEl.classList.add('hidden');
-            plannerOutputEl.innerText = "Thinking...";
-            executerOutputEl.innerText = "Executing...";
-
-            // 🔥 关键动作 1：点击开始分析时，确保抽屉关闭，且按钮隐藏
-            // 先关抽屉
-            if(!timelineDrawer.classList.contains('translate-x-full')) {
-                closeDrawer();
-            }
-            // 再强制把把手藏起来 (防止 closeDrawer 把它显示出来)
+            
+            // 清空并初始化日志区域
+            plannerOutputEl.innerText = ""; // 清空，准备接收流
+            executerOutputEl.innerText = "";
+            
+            // 关闭抽屉
+            if(!timelineDrawer.classList.contains('translate-x-full')) closeDrawer();
             if(drawerHandle) drawerHandle.classList.add('translate-x-full');
-
 
             const formData = new FormData();
             formData.append('query', document.getElementById('userQuery').value || '');
             formData.append('file', selectedFile, selectedFile.name);
 
             try {
-                const resp = await fetch('/analyze', { method: 'POST', body: formData });
-                if (!resp.ok) throw new Error(`Server HTTP ${resp.status}`);
-                
-                const data = await resp.json();
+                const response = await fetch('/analyze', { 
+                    method: 'POST', 
+                    body: formData 
+                });
 
-                plannerOutputEl.innerText = JSON.stringify(data.planner_output ?? {}, null, 2);
-                executerOutputEl.innerText = data.execution_logs ?? "No logs.";
+                if (!response.ok) throw new Error(`Server error: ${response.status}`);
 
-                // 🔥 关键动作 2：分析成功且有数据后，把按钮滑出来
-                if (data.structured_trace && data.structured_trace.length > 0) {
-                    renderTimeline(data.structured_trace);
+                // 🔥 核心：流式读取逻辑
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
                     
-                    // 不要自动 openDrawer()，而是把把手显示出来让用户点
-                    if(drawerHandle) {
-                        drawerHandle.classList.remove('translate-x-full'); 
-                    }
-                }
+                    buffer += decoder.decode(value, { stream: true });
+                    
+                    // 手动解析 SSE 格式 (data: {...}\n\n)
+                    const lines = buffer.split('\n\n');
+                    // 保留最后一段可能不完整的 buffer
+                    buffer = lines.pop();
 
-                const results = data.analysis_results ?? {};
-                if (results.error) {
-                    appendExecLog(`❌ ERROR: ${results.error}`);
-                    return; // 出错时不显示按钮
-                }
-
-                // (以下是绘图逻辑，保持不变)
-                let metrics = null;
-                for (let k in results) {
-                    if (results[k] && typeof results[k] === 'object') {
-                        if (results[k].sigma_small_worldness !== undefined || results[k].clustering_coefficient !== undefined) {
-                            metrics = results[k];
-                        } else if (results[k].type === 'visualization_data') {
-                            metrics = results[k].data || metrics;
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const jsonStr = line.slice(6); // 去掉 "data: "
+                            if (jsonStr.trim() === '[DONE]') break; // 结束信号
+                            
+                            try {
+                                const msg = JSON.parse(jsonStr);
+                                handleStreamMessage(msg);
+                            } catch (e) {
+                                console.warn("Parse error", e);
+                            }
                         }
                     }
-                }
-
-                if (metrics) {
-                    const ctx = document.getElementById('chartCanvas').getContext('2d');
-                    const labels = Object.keys(metrics).filter(k => typeof metrics[k] === 'number');
-                    const values = labels.map(k => metrics[k]);
-                    
-                    myChart = new Chart(ctx, {
-                        type: 'bar',
-                        data: {
-                            labels: labels,
-                            datasets: [{ 
-                                label: 'Metrics', 
-                                data: values, 
-                                backgroundColor: 'rgba(59, 130, 246, 0.6)', 
-                                borderColor: '#3b82f6', 
-                                borderWidth: 1 
-                            }]
-                        },
-                        options: { 
-                            responsive: true, 
-                            maintainAspectRatio: false,
-                            scales: { y: { beginAtZero: true, grid: { color: '#334155' } } },
-                            plugins: { legend: { labels: { color: '#cbd5e1' } } }
-                        }
-                    });
-                } else {
-                    textResultEl.innerText = JSON.stringify(results, null, 2);
-                    textResultEl.classList.remove('hidden');
                 }
 
             } catch (err) {
                 console.error(err);
                 appendExecLog(`Client Error: ${err.message}`);
-                alert("分析发生错误，请查看日志。");
             } finally {
                 startBtn.disabled = false;
                 startBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> 执行分析';
             }
         });
+
+        // 处理后端发来的不同类型的流消息
+        function handleStreamMessage(msg) {
+            // 1. Planner 的思考流 (一个字一个字)
+            if (msg.type === 'planner_chunk') {
+                plannerOutputEl.innerText += msg.content;
+                // 自动滚动到底部
+                plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
+            }
+            
+            // 2. Planner 完成，拿到 JSON
+            else if (msg.type === 'planner_finish') {
+                // 可以在这里美化一下 JSON 显示，或者保持原样
+                plannerOutputEl.innerText += "\n\n✅ Plan Generated.";
+            }
+            
+            // 3. Executer 的实时日志
+            else if (msg.type === 'executer_log') {
+                appendExecLog(msg.content);
+            }
+            
+            // 4. 错误信息
+            else if (msg.type === 'error') {
+                appendExecLog(`❌ Error: ${msg.message}`);
+            }
+            
+            // 5. 全部完成，处理结果和时间轴
+            else if (msg.type === 'executer_finish') {
+                const results = msg.final_results || {};
+                const trace = msg.structured_trace || [];
+                
+                // 显示时间轴按钮
+                if (trace.length > 0) {
+                    renderTimeline(trace);
+                    if(drawerHandle) {
+                        drawerHandle.classList.remove('translate-x-full');
+                        drawerHandle.classList.add('animate-pulse');
+                        setTimeout(() => handle.classList.remove('animate-pulse'), 3000);
+                    }
+                }
+
+                // 渲染图表或文本结果
+                renderFinalResults(results);
+            }
+        }
+
+        function renderFinalResults(results) {
+            let metrics = null;
+            // 简单的查找逻辑
+            for (let k in results) {
+                if (results[k] && typeof results[k] === 'object') {
+                    if (results[k].sigma_small_worldness !== undefined) metrics = results[k];
+                    else if (results[k].type === 'visualization_data') metrics = results[k].data || metrics;
+                }
+            }
+
+            if (metrics) {
+                const ctx = document.getElementById('chartCanvas').getContext('2d');
+                const labels = Object.keys(metrics).filter(k => typeof metrics[k] === 'number');
+                const values = labels.map(k => metrics[k]);
+                if (myChart) myChart.destroy();
+                myChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{ 
+                            label: 'Metrics', 
+                            data: values, 
+                            backgroundColor: 'rgba(59, 130, 246, 0.6)', 
+                            borderColor: '#3b82f6', borderWidth: 1 
+                        }]
+                    },
+                    options: { 
+                        responsive: true, maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true, grid: { color: '#334155' } } },
+                        plugins: { legend: { labels: { color: '#cbd5e1' } } }
+                    }
+                });
+            } else {
+                textResultEl.innerText = JSON.stringify(results, null, 2);
+                textResultEl.classList.remove('hidden');
+            }
+        }
         // ================= 7. 时间轴渲染函数 =================
         function renderTimeline(traceData) {
             if (!traceData || traceData.length === 0) return;

@@ -244,7 +244,8 @@ class NeuroToolbox:
 
         # --- Path A: neuromaps + parcellation (preferred if available) ---
         if use_neuromaps and self.neuromaps and parcellation:
-            debug["method_used"] = "neuromaps_parcellation"
+            print(f"   -> 🗺️ [API] Using neuromaps.parcellate (Atlas: {parcellation})")
+            debug["method_used"] = "neuromaps"
             try:
                 # Load original image if possible to preserve spatial metadata
                 img = None
