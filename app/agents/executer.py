@@ -1,27 +1,43 @@
 # app/agents/executer.py
 import traceback
+import json
+import asyncio
 from app.core.toolbox import toolbox
 from app.core.utils import resolve_step_args 
+from app.agents.evaluator import evaluator_agent
 
-def executer_agent(plan_json, file_path):
+async def executer_agent(plan_json, file_path):
     """
     生成器函数：流式执行步骤，实时返回日志。
     修复了 Context 变量替换被覆盖的问题，并整合了自动路径寻址。
     """
     print("⚙️ [Executer] Stream Starting...")
-    # 确保 toolbox 引用正确，这里假设 toolbox 是全局或外部可访问对象
-    # 如果 toolbox 是通过参数传入或 import 的，请保持原样
+    
+    # 1. 重置日志，确保不包含上一次请求的残留
     toolbox.trace_log = [] 
     
     # 初始化上下文
     context = {"uploaded_image": file_path}
     
+    # 👉 新增：用于记录“最后一个输出”和“最后一个核心输出”
+    last_output_key = None          # 任意 action 的最后输出
+    last_core_output_key = None     # 排除 generate_* 这类纯展示 action
+    
     try:
-        if "pipeline" not in plan_json:
-            yield {"type": "error", "message": "Invalid plan: No pipeline"}
+        pipeline = plan_json.get("pipeline", [])
+        direct_response = plan_json.get("direct_response")
+
+        # --- 情况 A: 如果 Pipeline 为空，但有直接回复 ---
+        if not pipeline:
+            if direct_response:
+                yield {"type": "executer_log", "content": "💡 " + direct_response}
+                yield {"type": "executer_finish", "final_results": {"answer": direct_response}}
+            else:
+                yield {"type": "executer_log", "content": "🤔 Planner 没有生成任何执行步骤。"}
             return
 
-        for step in plan_json["pipeline"]:
+        # --- 情况 B: 遍历执行 Pipeline ---
+        for step in pipeline:
             action = step['action']
             # 获取原始参数
             original_params = step.get('parameters', {})
@@ -33,72 +49,126 @@ def executer_agent(plan_json, file_path):
             print(log_msg)
             
             # =========================================================
-            # 核心修复逻辑：参数准备三步走
+            # 核心逻辑：参数准备三步走
             # =========================================================
             
             real_args = {}
             
             # 1. 优先尝试从 Context 中获取变量 (Memory Linking)
-            # 解决 numpy 报错问题：将 "conn_matrix" 字符串替换为实际的 Array 对象
             for k, v in original_params.items():
                 if isinstance(v, str) and v in context:
                     real_args[k] = context[v]
-                    # print(f"🔗 [Executer] Linked param '{k}' to memory variable")
                 else:
                     real_args[k] = v
             
             # 2. 其次尝试解析文件路径 (Path Resolution)
-            # 解决 FileNotFoundError：将 "file.nii" 替换为 "temp_data/file.nii"
-            # 注意：resolve_step_args 内部会忽略非字符串对象，所以不会破坏上面的 Numpy Array
             try:
                 resolved_args = resolve_step_args(real_args)
-                
                 # 打印路径修正日志 (仅当路径发生变化时)
                 for k, v in resolved_args.items():
                     if isinstance(v, str) and real_args.get(k) != v:
                         print(f"🔄 [Executer] Path resolved: '{real_args[k]}' -> '{v}'")
-                
                 real_args = resolved_args
             except Exception as e:
                 print(f"⚠️ [Executer] Path resolution warning: {e}")
 
-            # 3. 保持原有的 source_file 注入逻辑 (Legacy Support)
+            # 3. 保持原有的 source_file 注入逻辑 (更严格：只对特定动作自动注入)
+            NEED_UPLOAD_SOURCE = {
+                "inspect_data",
+                "preprocess_standardize_space",
+                "parcellate_and_extract",   # 这里一般用的是预处理后的 MNI NIfTI
+                "parcellate_brain",
+            }
+
             if 'source_file' not in real_args and 'uploaded_image' in context:
                 real_args['source_file'] = context['uploaded_image']
             
-            # =========================================================
-            # 执行部分
-            # =========================================================
-            
             if hasattr(toolbox, action):
                 func = getattr(toolbox, action)
-                
+
                 try:
-                    # 第一次尝试执行
                     result = func(**real_args)
                 except TypeError as e:
-                    # 如果报错多余参数，尝试移除 source_file 重试 (原代码逻辑)
                     if 'source_file' in real_args:
                         print(f"⚠️ [Executer] TypeError encountered, retrying without 'source_file'. Error: {e}")
                         del real_args['source_file']
                         result = func(**real_args)
                     else:
-                        raise e  # 无法处理的 TypeError，向上抛出
-                
-                # 保存结果到上下文
+                        raise e
+
+                # ===== 保存结果到上下文（保持你原有的行为） =====
                 if output_var:
-                    context[output_var] = result
-                    print(f"💾 [Executer] Result saved to variable: {output_var}")
+                    save_key = output_var
+                    context[save_key] = result
+                    print(f"💾 [Executer] Result saved to variable: {save_key}")
+                else:
+                    save_key = f"step{step['step']}_{action}"
+                    context[save_key] = result
+                    print(f"💾 [Executer] Auto-saved result to variable: {save_key}")
+
+                # ===== 通用主结果注册逻辑（不关心是哪一个 action） =====
+                if isinstance(result, dict) and result.get("_primary") is True:
+                    # 拷贝一份，去掉内部标记，避免前端看到这个私有字段
+                    primary = dict(result)
+                    primary.pop("_primary", None)
+                    context["primary_result"] = primary
+                    context["primary_result_key"] = save_key
+                    print(f"⭐ [Executer] Registered primary_result from step {step['step']} ({action}) → key='{save_key}'")
+                    last_output_key = save_key
+                    # 把不以 generate_ 开头的 action 视为“核心计算步骤”
+                    if not action.startswith("generate_"):
+                        last_core_output_key = save_key
             else:
                 error_msg = f"⚠️ Action '{action}' not found in toolbox."
                 print(error_msg)
                 yield {"type": "executer_log", "content": error_msg}
         
-        # 全部执行完毕，返回最终结果
+        # =========================================================
+        # 循环结束后：Evaluator 集成逻辑 (已增强)
+        # =========================================================
+    
+        print("\n🔎 [Executer] Calling Evaluator...")
+        # 1. 运行评估器
+        insights = evaluator_agent(toolbox.trace_log)
+        print(f"💡 [Debug] Insights generated: {len(insights)}")
+        
+        # 2. 将评估结果注入到 structured_trace 中
+        final_trace = []
+        for step in toolbox.trace_log:
+            step_name = step.get('step', '')
+            
+            # --- 增强匹配逻辑 ---
+            # 不仅匹配精确名称，也允许忽略大小写匹配，确保前端能拿到数据
+            matched_insights = []
+            for i in insights:
+                target = i.get('target_step', '')
+                if target == step_name:
+                    matched_insights.append(i)
+                elif target.lower() == step_name.lower(): # 容错匹配
+                    matched_insights.append(i)
+            
+            # 创建一个新的 step 对象，包含 insights
+            new_step = step.copy()
+            if matched_insights:
+                # 去重（防止大小写重复匹配）
+                unique_insights = []
+                seen = set()
+                for mi in matched_insights:
+                    sig = mi.get('message')
+                    if sig not in seen:
+                        unique_insights.append(mi)
+                        seen.add(sig)
+                
+                new_step['insights'] = unique_insights
+                print(f"🔗 [Merge] Attached {len(unique_insights)} insights to step '{step_name}'")
+
+            final_trace.append(new_step)
+
+        # 3. 返回最终结果
         yield {
             "type": "executer_finish",
             "final_results": context,
-            "structured_trace": toolbox.trace_log
+            "structured_trace": final_trace 
         }
 
     except Exception as e:

@@ -17,7 +17,31 @@
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
         .drop-zone-active { border-color: #3b82f6 !important; background: rgba(59, 130, 246, 0.1) !important; }
         .code-box { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
-        
+        .insight-box {
+            background: rgba(245, 158, 11, 0.1); /* Amber-500 with opacity */
+            border-left: 3px solid #f59e0b;
+            padding: 0.5rem;
+            margin-top: 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.7rem;
+            color: #fbbf24; /* Amber-300 */
+        }
+        .insight-title {
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.25rem;
+        }
+        .tech-tag {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 1px 4px;
+            border-radius: 2px;
+            font-family: monospace;
+            margin-top: 4px;
+            display: inline-block;
+            color: #9ca3af;
+        }
     </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden relative">
@@ -42,8 +66,8 @@
                 <div id="dropZone" class="relative border-2 border-dashed border-slate-600 rounded-xl h-24 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-blue-500 hover:bg-slate-800/50 group">
                     <i class="fa-solid fa-cloud-arrow-up text-2xl text-slate-500 mb-1 group-hover:text-blue-400 transition-colors"></i>
                     <p class="text-slate-400 text-xs">点击或拖拽 .nii 或 .nii.gz 文件</p>
-                    <input id="fileInput" type="file" accept=".nii,.nii.gz" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
                 </div>
+                <input id="fileInput" type="file" accept=".nii,.nii.gz" class="hidden">
                 <div id="fileInfoPanel" class="mt-3 hidden items-center gap-3 bg-slate-800/50 p-2 rounded border border-slate-700">
                     <p id="fileName" class="text-xs font-bold text-white truncate flex-1">filename.nii.gz</p>
                     <i class="fa-solid fa-check-circle text-green-500 text-sm"></i>
@@ -58,7 +82,7 @@
             </div>
 
             <div class="glass-panel p-4 shrink-0 flex flex-col gap-2">
-                <textarea id="userQuery" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-3 text-xs text-gray-200 focus:outline-none focus:border-blue-500 h-20 resize-none" placeholder="计算这个脑连接图的小世界属性 (Small-Worldness)。"></textarea>
+                <textarea id="userQuery" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-3 text-xs text-gray-200 focus:outline-none focus:border-blue-500 h-20 resize-none" placeholder="计算这个脑图左右海马体的侧化指数"></textarea>
                 <button id="startBtn" class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg"><i class="fa-solid fa-rocket"></i> 执行分析</button>
             </div>
         </div>
@@ -189,6 +213,11 @@
             handleFileSelect(e.target.files);
         });
 
+        // 【新增修复代码】：点击 dropZone 时手动触发 input 点击
+        if (dropZone) {
+            dropZone.addEventListener('click', () => fileInput.click());
+        }
+
         // 5.2 处理拖拽样式
         if (dropZone) {
             dropZone.addEventListener('dragover', (e) => { 
@@ -235,6 +264,8 @@
             }
         }
 // ================= 6. 开始分析逻辑 (流式版) =================
+        // [新增] 定义一个累积 buffer，用于存储完整的流数据
+        let plannerBuffer = ''; 
         startBtn.addEventListener('click', async () => {
             if(!selectedFile) return alert("请先上传文件");
             
@@ -256,6 +287,10 @@
             formData.append('query', document.getElementById('userQuery').value || '');
             formData.append('file', selectedFile, selectedFile.name);
 
+            // [修改] 清空并初始化日志区域
+            plannerOutputEl.innerHTML = '<span class="text-gray-500 animate-pulse">Waiting for planner...</span>'; 
+            executerOutputEl.innerText = "";
+            plannerBuffer = ''; // 重置 buffer
             try {
                 const response = await fetch('/analyze', { 
                     method: 'POST', 
@@ -305,122 +340,187 @@
         });
 
         // 处理后端发来的不同类型的流消息
-        function handleStreamMessage(msg) {
-            // 1. Planner 的思考流 (一个字一个字)
+       function handleStreamMessage(msg) {
+            // 1. Planner 的思考流
             if (msg.type === 'planner_chunk') {
-                plannerOutputEl.innerText += msg.content;
+                // 累积原始数据到 buffer，但不直接显示
+                plannerBuffer += msg.content;
+
+                // 核心逻辑：检测 "pipeline" 关键字是否已出现
+                const pipelineIndex = plannerBuffer.indexOf('"pipeline"');
+
+                if (pipelineIndex === -1) {
+                    // 情况 A: 还在生成 reasoning，隐藏内容，显示加载动画
+                    plannerOutputEl.innerHTML = `
+                        <div class="flex items-center gap-2 text-gray-400 italic">
+                            <i class="fa-solid fa-brain fa-bounce text-xs"></i>
+                            <span>正在分析用户意图与图谱策略...</span>
+                        </div>`;
+                } else {
+                    // 情况 B: 已经开始生成 pipeline，截取并显示
+                    // 为了保持 JSON 格式大概样子，我们补一个前括号
+                    const displayContent = "{\n  " + plannerBuffer.substring(pipelineIndex);
+                    plannerOutputEl.innerText = displayContent;
+                }
+                
                 // 自动滚动到底部
                 plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
             }
             
-            // 2. Planner 完成，拿到 JSON
+            // 2. Planner 完成，拿到最终 JSON
             else if (msg.type === 'planner_finish') {
-                // 可以在这里美化一下 JSON 显示，或者保持原样
-                plannerOutputEl.innerText += "\n\n✅ Plan Generated.";
+                try {
+                    // 尝试解析完整的 JSON
+                    // 注意：plannerBuffer 现在包含 reasoning 和 pipeline
+                    const fullJson = JSON.parse(plannerBuffer);
+                    
+                    // 只提取 pipeline 部分
+                    const cleanOutput = {
+                        pipeline: fullJson.pipeline
+                    };
+
+                    // 漂亮地格式化显示，完全去除 reasoning
+                    plannerOutputEl.innerText = JSON.stringify(cleanOutput, null, 2);
+                    
+                    // 添加成功标记
+                    plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated.</span>';
+                } catch (e) {
+                    // 如果解析失败（很少见），降级显示 buffer 内容
+                    console.warn("JSON Parse warning", e);
+                    plannerOutputEl.innerText += "\n\n✅ Plan Generated (Raw).";
+                }
             }
             
-            // 3. Executer 的实时日志
+            // 3. Executer 的实时日志 (保持不变)
             else if (msg.type === 'executer_log') {
                 appendExecLog(msg.content);
             }
             
-            // 4. 错误信息
+            // 4. 错误信息 (保持不变)
             else if (msg.type === 'error') {
                 appendExecLog(`❌ Error: ${msg.message}`);
             }
             
-            // 5. 全部完成，处理结果和时间轴
+            // 5. 全部完成 (保持不变)
             else if (msg.type === 'executer_finish') {
                 const results = msg.final_results || {};
                 const trace = msg.structured_trace || [];
                 
-                // 显示时间轴按钮
                 if (trace.length > 0) {
                     renderTimeline(trace);
                     if(drawerHandle) {
                         drawerHandle.classList.remove('translate-x-full');
                         drawerHandle.classList.add('animate-pulse');
-                        setTimeout(() => handle.classList.remove('animate-pulse'), 3000);
+                        setTimeout(() => drawerHandle.classList.remove('animate-pulse'), 3000);
                     }
                 }
-
-                // 渲染图表或文本结果
                 renderFinalResults(results);
             }
         }
+        
+       function renderFinalResults(results) {
+            const ctx = document.getElementById('chartCanvas').getContext('2d');
+            if (myChart) {
+                myChart.destroy();
+                myChart = null;
+            }
+            textResultEl.innerHTML = "";
+            textResultEl.classList.add("hidden");
 
-        function renderFinalResults(results) {
-            let metrics = null;
-            // 简单的查找逻辑
-            for (let k in results) {
-                if (results[k] && typeof results[k] === 'object') {
-                    if (results[k].sigma_small_worldness !== undefined) metrics = results[k];
-                    else if (results[k].type === 'visualization_data') metrics = results[k].data || metrics;
-                }
+            // 1) 优先使用后端注册好的 primary_result
+            let main = results;
+            if (results && typeof results === "object" && results.primary_result) {
+                main = results.primary_result;
             }
 
-            if (metrics) {
-                const ctx = document.getElementById('chartCanvas').getContext('2d');
-                const labels = Object.keys(metrics).filter(k => typeof metrics[k] === 'number');
-                const values = labels.map(k => metrics[k]);
-                if (myChart) myChart.destroy();
-                myChart = new Chart(ctx, {
-                    type: 'bar',
-                    data: {
-                        labels: labels,
-                        datasets: [{ 
-                            label: 'Metrics', 
-                            data: values, 
-                            backgroundColor: 'rgba(59, 130, 246, 0.6)', 
-                            borderColor: '#3b82f6', borderWidth: 1 
-                        }]
-                    },
-                    options: { 
-                        responsive: true, maintainAspectRatio: false,
-                        scales: { y: { beginAtZero: true, grid: { color: '#334155' } } },
-                        plugins: { legend: { labels: { color: '#cbd5e1' } } }
-                    }
-                });
+            // 2) 如果 main 是对象，直接格式化为 JSON 展示（只展示这块）
+            if (main && typeof main === "object") {
+                textResultEl.innerText = JSON.stringify(main, null, 2);
+                textResultEl.classList.remove("hidden");
             } else {
-                textResultEl.innerText = JSON.stringify(results, null, 2);
-                textResultEl.classList.remove('hidden');
+                // 否则就当成普通文本展示
+                textResultEl.innerText = String(main);
+                textResultEl.classList.remove("hidden");
             }
         }
-        // ================= 7. 时间轴渲染函数 =================
+
         function renderTimeline(traceData) {
             if (!traceData || traceData.length === 0) return;
             timelineContent.innerHTML = ''; 
             
-            traceData.forEach((step) => {
+            traceData.forEach((step, index) => { // 加上 index 方便做动画延迟
                 const isError = step.status === 'error';
                 const iconClass = isError ? 'fa-exclamation-circle' : 'fa-check';
+                // 如果该步骤有 Evaluator 的 insight，使用琥珀色(Amber)高亮图标外圈，否则用蓝色/红色
+                const hasInsights = step.insights && step.insights.length > 0;
+                
                 const colorClass = isError ? 'bg-red-500' : 'bg-blue-500';
+                const ringClass = hasInsights ? 'ring-2 ring-amber-500 ring-offset-2 ring-offset-slate-900' : '';
                 const borderColor = isError ? 'border-red-500/30' : 'border-blue-500/30';
                 
+                // 构建 Insight HTML
+                let insightsHtml = '';
+                if (hasInsights) {
+                    insightsHtml = step.insights.map(insight => `
+                        <div class="insight-box animate-pulse">
+                            <div class="insight-title">
+                                <i class="fa-solid fa-lightbulb text-amber-400"></i> ${insight.title}
+                            </div>
+                            <div>${insight.message}</div>
+                            ${insight.tech_detail ? `<div class="tech-tag">${insight.tech_detail}</div>` : ''}
+                        </div>
+                    `).join('');
+                }
+
                 const html = `
-                <div class="relative pl-10 group">
-                    <div class="absolute left-2 top-0 w-8 h-8 rounded-full ${colorClass} flex items-center justify-center shadow-lg z-10 border-4 border-slate-900">
+                <div class="relative pl-10 group fade-in-up" style="animation-delay: ${index * 100}ms">
+                    <!-- 步骤连接线 -->
+                    
+                    <!-- 图标 -->
+                    <div class="absolute left-2 top-0 w-8 h-8 rounded-full ${colorClass} ${ringClass} flex items-center justify-center shadow-lg z-10 border-4 border-slate-900 transition-all group-hover:scale-110">
                         <i class="fa-solid ${iconClass} text-white text-xs"></i>
                     </div>
-                    <div class="bg-slate-800/50 border ${borderColor} rounded-lg p-3 hover:bg-slate-800 transition">
+
+                    <!-- 卡片主体 -->
+                    <div class="bg-slate-800/50 border ${borderColor} rounded-lg p-3 hover:bg-slate-800 transition shadow-md">
+                        
+                        <!-- 头部：函数名与耗时 -->
                         <div class="flex justify-between items-start mb-1">
-                            <h4 class="font-bold text-sm text-blue-200">${step.function}</h4>
-                            <span class="text-xs bg-slate-900 px-2 py-0.5 rounded text-gray-400">${step.duration_sec}s</span>
+                            <h4 class="font-bold text-sm text-blue-200 font-mono">${step.step || step.function}</h4>
+                            <!-- 模拟耗时显示，如果后端没传 duration_sec 可以不用 -->
+                            <span class="text-[10px] bg-slate-900 px-2 py-0.5 rounded text-gray-500 border border-slate-700">
+                                Done
+                            </span>
                         </div>
-                        <div class="text-xs text-gray-400 font-mono mb-2 truncate">
-                            Input: ${JSON.stringify(step.inputs).substring(0, 50)}...
+
+                        <!-- 细节：日志 -->
+                        <div class="text-[10px] text-gray-400 font-mono mb-2 line-clamp-2" title="${step.details}">
+                            ${step.details ? step.details.replace('flag:implicit_randomization |', '') : 'No details logged.'}
                         </div>
-                        ${step.internal_logs ? `<div class="mt-2 p-2 bg-slate-900 rounded text-[10px] font-mono text-gray-400 overflow-x-auto border border-slate-700/50 max-h-32 overflow-y-auto">${step.internal_logs}</div>` : ''}
-                        <div class="mt-2 pt-2 border-t border-slate-700/50 text-xs text-green-400">
-                           Output: ${step.output_summary ? (step.output_summary.type || 'Object') : 'void'}
-                        </div>
-                        ${isError ? `<div class="mt-2 text-red-400 text-xs font-bold">Error: ${step.error}</div>` : ''}
+
+                        <!-- Evaluator 的洞察提示 (新功能) -->
+                        ${insightsHtml}
+
+                        <!-- 错误信息 -->
+                        ${isError ? `<div class="mt-2 p-2 bg-red-900/20 border border-red-500/50 rounded text-red-400 text-xs font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ${step.error}</div>` : ''}
                     </div>
                 </div>`;
                 timelineContent.innerHTML += html;
             });
         }
-    });
+
+        // 简单的一个淡入动画样式，可以直接通过 JS 插入或者写在 CSS 里
+        const styleSheet = document.createElement("style");
+        styleSheet.innerText = `
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in-up {
+            animation: fadeInUp 0.3s ease-out forwards;
+        }
+        `;
+        document.head.appendChild(styleSheet); });
     </script>
 </body>
 </html>

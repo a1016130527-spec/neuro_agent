@@ -21,7 +21,7 @@ from openai import OpenAI
 VLLM_API_URL = "http://localhost:8001/v1"
 VLLM_API_KEY = "EMPTY"
 # 请确认这里是你的真实模型名称
-MODEL_NAME = "Qwen3-30B-A3B-Thinking-2507" 
+MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507" 
 
 UPLOAD_DIR = Path("temp_data")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
