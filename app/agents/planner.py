@@ -1,13 +1,15 @@
 import traceback
 import json
-from app.config import client, MODEL_NAME
+from app.config import client, PLANNER_MODEL_NAME, MODEL_CONFIG
 from app.core.utils import extract_json_robust
 from app.core.prompts import PLANNER_SYSTEM_PROMPT
+from app.config import MODEL_CONFIG
 
-# 如果以后你想用一个专门的“JSON 清洗模型”（比如非 thinking 的 Qwen3-Instruct），
-# 可以把这个常量改掉，例如：
-# JSON_FIX_MODEL_NAME = "qwen3-7b-instruct"
-JSON_FIX_MODEL_NAME = MODEL_NAME
+PLANNER_MODEL = PLANNER_MODEL_NAME
+
+# 如果以后你想用一个专门的“JSON 清洗模型”，可以单独配一个名字；
+# 现在先复用同一个 LoRA 模型
+JSON_FIX_MODEL_NAME = PLANNER_MODEL
 
 
 async def _fix_json_with_llm(raw_text: str):
@@ -99,6 +101,47 @@ async def _parse_plan_from_text(full_content: str):
     # 全部失败
     return None
 
+def compute_safe_max_output_tokens(
+    model_name: str,
+    input_tokens_est: int,
+    desired_output: int | None = None,
+    min_output: int = 256,
+) -> int:
+    cfg = MODEL_CONFIG[model_name]
+    max_context = cfg["max_context"]
+    desired_output = desired_output or cfg["default_max_output"]
+
+    # 安全余量：固定值 + 百分比（两者取大）
+    base_margin = 200
+    percent_margin = int(max_context * 0.10)  # 10%
+    safety_margin = max(base_margin, percent_margin)
+
+    # 还能留给输出的上限
+    remaining = max_context - input_tokens_est - safety_margin
+
+    if remaining <= 0:
+        # 这里就别再瞎试了，直接告诉上层：prompt 太长
+        raise ValueError(
+            f"Prompt too long for {model_name}: "
+            f"input≈{input_tokens_est}, remaining={remaining}, "
+            f"max_context={max_context}, safety_margin={safety_margin}"
+        )
+
+    # 真正可用的输出上限 = min(你期望的, context 允许的)
+    max_out = min(desired_output, remaining)
+
+    # 再兜底一下不要太小
+    if max_out < min_output:
+        # 这里你可以选择：
+        # 1) 抛错让上层截断 prompt
+        # 2) 或者硬着头皮用一个比较小的值
+        raise ValueError(
+            f"Not enough room for minimum output: "
+            f"input≈{input_tokens_est}, remaining={remaining}, "
+            f"min_output={min_output}"
+        )
+
+    return max_out
 
 async def planner_agent(query: str, inspection_report: dict):
     """
@@ -154,18 +197,23 @@ async def planner_agent(query: str, inspection_report: dict):
     safety_margin = 200
     max_tokens_safe = max(256, MODEL_MAX_LEN - input_tokens_est - safety_margin)
 
-    # 你原本想要 4096，就取两者较小值
-    MAX_OUT_TOKENS = min(4096, max_tokens_safe)
+    MAX_OUT_TOKENS = compute_safe_max_output_tokens(
+        model_name=PLANNER_MODEL,
+        input_tokens_est=input_tokens_est,
+        # 如果你想给 planner 单独设一个上限，可以在这儿传 desired_output
+        # desired_output=2048,
+    )
+
     print(f"[Planner] input_tokens_est={input_tokens_est}, MAX_OUT_TOKENS={MAX_OUT_TOKENS}")
     try:
         # 1. 开启 json_object 模式（Qwen Thinking 可能会部分忽略，但我们仍然保留这个参数）
         stream = await client.chat.completions.create(
-            model=MODEL_NAME,
+            model=PLANNER_MODEL,
             messages=[
                 {"role": "system", "content": PLANNER_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
-            temperature=0.1,
+            temperature=0.0,
             max_tokens=MAX_OUT_TOKENS,
             stream=True,
             response_format={"type": "json_object"},

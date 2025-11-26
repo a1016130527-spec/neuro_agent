@@ -5,8 +5,14 @@ from openai import AsyncOpenAI  # <--- 必须是 AsyncOpenAI
 # 模型配置
 VLLM_API_URL = "http://localhost:8001/v1"
 VLLM_API_KEY = "EMPTY"
-MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507" # 确保这里和你服务器跑的一致
+# 通用大模型（非 planner 场景用的，如果你现在没用可以先留着）
+BASE_MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507"
 
+# 专门给 planner 用的 LoRA 模型名（对应 --lora-modules 里左边的名字）
+PLANNER_MODEL_NAME = "planner-lora"
+
+# 兼容旧代码：如果有地方还引用 MODEL_NAME，就默认指向基础模型
+MODEL_NAME = BASE_MODEL_NAME
 # 文件路径配置
 BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "temp_data"
@@ -14,3 +20,20 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 # OpenAI 客户端单例
 client = AsyncOpenAI(api_key=VLLM_API_KEY, base_url=VLLM_API_URL)
+
+# config/models.py
+MODEL_CONFIG = {
+    BASE_MODEL_NAME: {
+        "max_context": 4096,
+        "default_max_output": 1024,
+    },
+    PLANNER_MODEL_NAME: {
+        "max_context": 4096,          # LoRA 和基座模型 context 一样
+        "default_max_output": 1024,   # 你也可以为 planner 单独调这个值
+    },
+}
+
+RESOURCE_DIR = BASE_DIR / "resources"
+AAL_ANNOTATIONS_ZH = RESOURCE_DIR / "aal_annotations_zh.json"
+# Schaefer 100 ROI（7 networks）的注释表（模板）
+SCHAEFER_100_7NET_ANNOTATIONS = RESOURCE_DIR / "schaefer_annotations_zh.json"

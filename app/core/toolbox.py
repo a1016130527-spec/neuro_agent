@@ -6,24 +6,56 @@ from nilearn.image import resample_to_img
 from nilearn.connectome import ConnectivityMeasure
 import bct  # 必须安装 bctpy
 import os
+from app.config import AAL_ANNOTATIONS_ZH, SCHAEFER_100_7NET_ANNOTATIONS
+
 
 class NeuroToolbox:
     def __init__(self):
         self.trace_log = []
         # 预加载标准 MNI 模板 (2mm)，作为所有数据的标准空间
         self.mni_template = datasets.load_mni152_template()
+        aal = datasets.fetch_atlas_aal()
+        self.aal_img = nib.load(aal.maps)
+        self.aal_labels = [
+            l.decode("utf-8") if isinstance(l, bytes) else str(l)
+            for l in aal.labels
+        ]
+        # atlas.indices 是字符串列表，比如 ["7101", "7102", ...]
+        self.aal_indices = [int(i) for i in aal.indices]
 
-    def _log(self, step, msg):
+        # 直接建一个「数值 code → 文本 label」的字典
+        self.aal_code_to_label = {
+            int(code): label
+            for code, label in zip(self.aal_indices, self.aal_labels)
+        }
+        self.aal_desc = "AAL (Anatomical)"
+
+    def _log(self, step, msg, meta=None, result=None):
         """
         如果连续两次是同一个 step，则合并到同一条记录里，避免时间线出现多个重复卡片。
+        额外支持：
+        - meta: 结构化信息，evaluator 用
+        - result: 本步主结果，可选
         """
         if self.trace_log and self.trace_log[-1].get("step") == step:
-            # 直接把新信息追加到同一条 details 里
-            self.trace_log[-1]["details"] += "\n" + msg
+            entry = self.trace_log[-1]
+            entry["details"] += "\n" + msg
         else:
-            # 新的步骤，新增一条记录
-            self.trace_log.append({"step": step, "details": msg})
+            entry = {"step": step, "details": msg}
+            self.trace_log.append(entry)
+
+        # 合并 meta
+        if meta:
+            old_meta = entry.get("meta") or {}
+            old_meta.update(meta)
+            entry["meta"] = old_meta
+
+        # 记录主结果
+        if result is not None:
+            entry["result"] = result
+
         print(f"✅ [{step}] {msg}")
+
 
      # ================= 0. Inspector: 数据侦探 =================
     def inspect_data(self, file_path):
@@ -147,26 +179,29 @@ class NeuroToolbox:
 
         try:
             # 2. 准备图谱
-            if atlas_name.lower() == "aal":
-                dataset = datasets.fetch_atlas_aal()
-                atlas_filename = dataset.maps
-                labels = dataset.labels 
-                desc = "AAL (Anatomical)"
-            elif "schaefer" in atlas_name.lower():
+            atlas_name_l = atlas_name.lower()
+            if atlas_name_l == "aal":
+                atlas_img = self.aal_img
+                labels = self.aal_labels
+                desc = self.aal_desc
+            elif "schaefer" in atlas_name_l:
                 dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
-                atlas_filename = dataset.maps
-                labels = dataset.labels
+                atlas_img = nib.load(dataset.maps)
+                labels = [
+                    l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                    for l in dataset.labels
+                ]
                 desc = "Schaefer 2018 (Functional)"
             else:
                 # 默认 fallback
                 dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
-                atlas_filename = dataset.maps
+                atlas_img = nib.load(dataset.maps)
                 labels = dataset.labels
                 desc = "Schaefer (Default)"
 
             # 3. 提取数据 (Nilearn)
             masker = NiftiLabelsMasker(
-                labels_img=atlas_filename, 
+                labels_img=atlas_img,
                 standardize=False, 
                 resample_to_img=self.mni_template,
                 verbose=0
@@ -522,30 +557,16 @@ class NeuroToolbox:
         return result
     
     def auto_annotate_static_map(
-        self,
-        source_file,
-        atlas_name="aal",
-        threshold=None,
-        top_k=10,
-        output_path=None,
-        annotation_dict_path=None,  # ⭐ 新增：可选的注释字典 JSON 路径
-        lang="zh",                  # ⭐ 新增：优先使用哪种语言的描述
-        **kwargs
-    ):
-        """
-        [File In -> Dict/File Out]
-        对静态脑图做自动图谱匹配与注释。
-        输入必须是 MNI 空间的 3D/单帧 4D map。
-
-        参数:
-          source_file: NIfTI 静态图 (最好已 MNI)
-          atlas_name: "aal" | "schaefer" | "harvard_oxford" 等
-          threshold: (可选) 只统计 |value| > threshold 的体素
-          top_k: 输出排名前 k 的 ROI
-          output_path: (可选) 保存 JSON
-          annotation_dict_path: (可选) 预生成的 label -> 描述 字典 JSON 路径
-          lang: (可选) 'zh' / 'en' 等，用于从字典中选择语言
-        """
+            self,
+            source_file,
+            atlas_name="aal",
+            threshold=None,
+            top_k=10,
+            output_path=None,
+            annotation_dict_path=None,
+            lang="zh",
+            **kwargs
+        ):
         import os
         import json
         import numpy as np
@@ -557,98 +578,147 @@ class NeuroToolbox:
             raise ValueError(f"auto_annotate_static_map: source_file not found: {source_file}")
 
         img = nib.load(source_file)
-        data = np.squeeze(img.get_fdata())  # 3D
+        data = np.squeeze(img.get_fdata())
         if data.ndim != 3:
             raise ValueError(f"auto_annotate_static_map expects 3D map, got shape {data.shape}")
 
-        # ---------------- 0) 可选加载注释字典 ----------------
-        # 形如：
-        # {
-        #   "Hippocampus": {
-        #       "zh": "海马体，参与情景记忆和空间导航",
-        #       "en": "Hippocampus, involved in memory formation and spatial navigation"
-        #   },
-        #   "Amygdala": { ... }
-        # }
+        atlas_name_l = atlas_name.lower()
+
+        # ---------- 0) 自动选择 + 加载注释字典 + 调试输出 ----------
+
+        if annotation_dict_path is None:
+            if atlas_name_l == "aal":
+                annotation_dict_path = str(AAL_ANNOTATIONS_ZH)
+            elif "schaefer" in atlas_name_l:
+                annotation_dict_path = str(SCHAEFER_100_7NET_ANNOTATIONS)
+
         annotation_dict = None
+        if annotation_dict_path:
+            print(f"[DEBUG] atlas={atlas_name_l}, annotation_dict_path={annotation_dict_path}, exists={os.path.exists(annotation_dict_path)}")
         if annotation_dict_path and os.path.exists(annotation_dict_path):
             try:
                 with open(annotation_dict_path, "r", encoding="utf-8") as f:
                     annotation_dict = json.load(f)
+                print(f"[DEBUG] loaded annotation_dict type={type(annotation_dict)}, len={len(annotation_dict) if hasattr(annotation_dict,'__len__') else 'NA'}")
+                
+                # 如果是 list（常见 JSON 结构），自动转成 dict[label] -> entry
+                if isinstance(annotation_dict, list):
+                    tmp = {}
+                    for item in annotation_dict:
+                        if isinstance(item, dict):
+                            key = item.get("label") or item.get("name") or item.get("id")
+                            if key is not None:
+                                tmp[str(key)] = item
+                    annotation_dict = tmp
+                    print(f"[DEBUG] annotation_dict converted from list to dict, len={len(annotation_dict)}")
+
+                # 打印少量 key 做 sanity check
+                sample_keys = list(annotation_dict.keys())[:5]
+                print("[DEBUG] annotation_dict sample keys:", sample_keys)
+                for k in sample_keys:
+                    print("[DEBUG] sample entry for", k, "=", annotation_dict[k])
             except Exception as e:
                 print(f"⚠️ [auto_annotate_static_map] Failed to load annotation_dict: {e}")
                 annotation_dict = None
+        else:
+            print("[DEBUG] annotation_dict_path not set or file not found, annotations will be None")
 
-        # ---------------- 1) fetch atlas ----------------
-        atlas_name_l = atlas_name.lower()
+        # ---------- 1) 选择 atlas ----------
+
         if atlas_name_l == "aal":
-            atlas = datasets.fetch_atlas_aal()
-            atlas_img = nib.load(atlas.maps)
-            labels = atlas.labels
-            desc = "AAL (Anatomical)"
+            atlas_img = self.aal_img
+            labels = self.aal_labels
+            code_to_label = self.aal_code_to_label
+            desc = self.aal_desc
         elif "schaefer" in atlas_name_l:
-            atlas = datasets.fetch_atlas_schaefer_2018(n_rois=100)
-            atlas_img = nib.load(atlas.maps)
-            labels = atlas.labels
+            dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
+            atlas_img = nib.load(dataset.maps)
+            labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in dataset.labels
+            ]
+            code_to_label = None
             desc = "Schaefer 2018 (Functional)"
         elif "harvard" in atlas_name_l or "oxford" in atlas_name_l:
-            atlas = datasets.fetch_atlas_harvard_oxford('cort-maxprob-thr25-2mm')
-            atlas_img = nib.load(atlas.maps)
-            labels = atlas.labels
+            dataset = datasets.fetch_atlas_harvard_oxford("cort-maxprob-thr25-2mm")
+            atlas_img = nib.load(dataset.maps)
+            labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in dataset.labels
+            ]
+            code_to_label = None
             desc = "Harvard-Oxford"
         else:
-            # 默认 fallback
-            atlas = datasets.fetch_atlas_aal()
-            atlas_img = nib.load(atlas.maps)
-            labels = atlas.labels
+            dataset = datasets.fetch_atlas_aal()
+            atlas_img = nib.load(dataset.maps)
+            labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in dataset.labels
+            ]
+            code_to_label = None
             desc = "AAL (Default)"
 
-        # ---------------- 2) resample atlas to data space ----------------
+        # ---------- 2) resample atlas 到 data 空间 ----------
         atlas_rs = resample_to_img(atlas_img, img, interpolation="nearest")
         atlas_data = np.squeeze(atlas_rs.get_fdata()).astype(int)
 
-        # ---------------- 3) optional threshold mask ----------------
+        # ---------- 3) 阈值掩模 ----------
         if threshold is not None:
             mask = np.abs(data) > float(threshold)
         else:
             mask = np.ones_like(data, dtype=bool)
 
-        # ---------------- 4) compute ROI stats ----------------
+        # ---------- 4) ROI 统计 ----------
         roi_scores = []
         roi_ids = np.unique(atlas_data)
-        roi_ids = roi_ids[roi_ids != 0]  # 0=background
+        roi_ids = roi_ids[roi_ids != 0]
 
-        # 辅助函数：把 label 拆成 base_label + hemisphere，不针对某个 ROI 硬编码
+        # 小工具：解析 label + 判别半球
         def _parse_label(label_str: str):
-            s = str(label_str)
-            base = s
+            """
+            统一处理几种常见命名：
+            - AAL:       Frontal_Sup_L / Frontal_Sup_R
+            - Schaefer: 7Networks_LH_SalVentAttn_Med_1
+            - 其他：      ..._Left / ..._Right 等
+            """
+            s = str(label_str).strip()
+            if not s:
+                return s, "Unknown"
+
+            s_std = s.replace("-", "_")
+            tokens = [t for t in s_std.split("_") if t]
+            lower_tokens = [t.lower() for t in tokens]
+
             hemi = "Unknown"
+            base_tokens = tokens
 
-            lower = s.lower().strip()
-            if lower.endswith(("_l", "-l")) or lower.endswith(" left"):
+            # 情况 1：最后一个 token 是 L / R / LH / RH / Left / Right（AAL 常见）
+            if lower_tokens[-1] in ("l", "lh", "left"):
                 hemi = "Left"
-            elif lower.endswith(("_r", "-r")) or lower.endswith(" right"):
+                base_tokens = tokens[:-1]
+            elif lower_tokens[-1] in ("r", "rh", "right"):
                 hemi = "Right"
-            elif lower.endswith(("_lh", "-lh")):
-                hemi = "Left"
-            elif lower.endswith(("_rh", "-rh")):
-                hemi = "Right"
+                base_tokens = tokens[:-1]
+            else:
+                # 情况 2：像 Schaefer 一样，某个中间 token 是 LH / RH
+                if "lh" in lower_tokens:
+                    hemi = "Left"
+                elif "rh" in lower_tokens:
+                    hemi = "Right"
+                # Schaefer 不要把末尾数字去掉，所以 base_tokens 不动
 
-            # 去掉常见半球后缀
-            for token in [
-                "_L", "_R", "-L", "-R",
-                " left", " right",
-                "_LH", "_RH", "-LH", "-RH",
-                " Left", " Right",
-            ]:
-                if base.endswith(token):
-                    base = base[:-len(token)]
-                    base = base.strip(" _-")
-                    break
-
+            base = "_".join(base_tokens).strip(" _-")
             if not base:
                 base = s
+
             return base, hemi
+
+        # 调试 AAL 编码情况
+        if atlas_name_l == "aal":
+            print("DEBUG AAL unique values (min, max):", int(roi_ids.min()), int(roi_ids.max()))
+            print("DEBUG labels[1:5]:", labels[1:5])
+
+        debug_counter = 0
 
         for rid in roi_ids:
             roi_mask = (atlas_data == rid) & mask
@@ -660,65 +730,115 @@ class NeuroToolbox:
             peak_val = float(np.max(np.abs(vals)))
             voxel_frac = float(np.sum(roi_mask) / np.sum(atlas_data == rid))
 
-            label = labels[rid] if rid < len(labels) else f"ROI_{rid}"
-            if isinstance(label, bytes):
-                label = label.decode("utf-8")
-            label = str(label)
+            # AAL 用 code->label 映射；其他 atlas 直接用 labels 下标或回退
+            if atlas_name_l == "aal" and code_to_label is not None:
+                label = code_to_label.get(int(rid), f"ROI_{int(rid)}")
+            else:
+                if 0 <= int(rid) < len(labels):
+                    label = labels[int(rid)]
+                else:
+                    label = f"ROI_{int(rid)}"
 
             base_label, hemisphere = _parse_label(label)
 
-            # -------- 尝试从注释字典里拿一段人话解释（如果有） --------
+            # 功能注释（⭐ 这里是关键：更鲁棒的匹配逻辑）
             description = None
-            if annotation_dict and base_label in annotation_dict:
-                entry = annotation_dict[base_label]
-                if isinstance(entry, dict):
-                    # 优先 lang，其次 zh，再其次 en
-                    description = (
-                        entry.get(lang)
-                        or entry.get("zh")
-                        or entry.get("en")
-                    )
-                else:
-                    # entry 直接是字符串的情况
-                    description = str(entry)
+            if annotation_dict:
+                entry = None
+
+                # 1) 优先尝试 base_label（对 Schaefer, AAL 的“去尾缀名”情况）
+                if base_label in annotation_dict:
+                    entry = annotation_dict[base_label]
+                # 2) 再尝试完整 label
+                elif label in annotation_dict:
+                    entry = annotation_dict[label]
+                # 3) 再尝试 roi_id 作为 key（有些字典是 {"1": {...}}）
+                elif str(int(rid)) in annotation_dict:
+                    entry = annotation_dict[str(int(rid))]
+
+                # 4) 从 entry 里取语言字段
+                if entry is not None:
+                    if isinstance(entry, dict):
+                        description = (
+                            entry.get(lang)
+                            or entry.get("zh")
+                            or entry.get("en")
+                            or entry.get("desc")
+                            or entry.get("description")
+                        )
+                    else:
+                        description = str(entry)
+
+            # 只打印少量 debug，别刷屏
+            if debug_counter < 10:
+                print(f"[DEBUG ROI] rid={rid}, label={label}, base_label={base_label}, hemi={hemisphere}, has_desc={description is not None}")
+                debug_counter += 1
 
             roi_scores.append({
                 "roi_id": int(rid),
                 "label": label,
-                "base_label": base_label,          # ✅ 结构化后的“脑区名”
-                "hemisphere": hemisphere,          # ✅ 左/右/Unknown
+                "base_label": base_label,
+                "hemisphere": hemisphere,
                 "mean_value": mean_val,
                 "peak_abs_value": peak_val,
                 "activated_voxel_fraction": voxel_frac,
-                "description": description,        # ✅ 人话注释（可能为 None）
+                "description": description,
             })
 
-        # ---------------- 5) sort by peak_abs_value ----------------
+        # ---------- 5) 排序 & top_k ----------
         roi_scores.sort(key=lambda x: x["peak_abs_value"], reverse=True)
-        top_rois = roi_scores[:int(top_k)]
+        if top_k is None:
+            top_k_int = len(roi_scores)
+        else:
+            try:
+                top_k_int = int(top_k)
+                if top_k_int <= 0:
+                    top_k_int = len(roi_scores)
+            except (TypeError, ValueError):
+                top_k_int = len(roi_scores)
+
+        top_rois = roi_scores[:top_k_int]
 
         result = {
-            "_primary": True,  # ✅ 让 executer 注册为主结果
+            "_primary": True,
             "analysis_type": "auto_atlas_annotation",
             "atlas_used": atlas_name,
             "atlas_desc": desc,
             "threshold": threshold,
             "top_k": top_k,
             "top_rois": top_rois,
-            "source_nifti": source_file
+            "source_nifti": source_file,
         }
 
-        # ---------------- 6) optional save ----------------
+        atlas_meta = {
+            "analysis_type": "auto_atlas_annotation",
+            "atlas": {
+                "id": atlas_name_l,
+                "display_name": desc,
+                "roi_count": len(roi_ids),
+            }
+        }
+
         if output_path:
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             with open(output_path, "w", encoding="utf-8") as f:
                 json.dump(result, f, indent=2, ensure_ascii=False)
-            self._log("auto_annotate_static_map", f"Annotation saved to {output_path}")
+
+            self._log(
+                "auto_annotate_static_map",
+                f"Annotated {len(top_rois)} ROIs using {desc}. Saved to {output_path}",
+                meta=atlas_meta,
+                result=result,
+            )
         else:
-            self._log("auto_annotate_static_map", f"Annotated {len(top_rois)} ROIs using {desc}")
+            self._log(
+                "auto_annotate_static_map",
+                f"Annotated {len(top_rois)} ROIs using {desc}",
+                meta=atlas_meta,
+                result=result,
+            )
 
         return result
-
-        
+  
 # 全局实例
 toolbox = NeuroToolbox()

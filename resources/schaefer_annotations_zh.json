@@ -1,0 +1,794 @@
+{
+  "7Networks_LH_Vis_1": {
+    "zh": "左侧初级视觉皮层（V1/V2区），属于7-网络划分中的视觉网络核心区域，主要负责基础视觉信息（如明暗、线条）的初步处理。",
+    "en": "Left primary visual cortex (V1/V2), core region of the visual network in 7-network parcellation, responsible for initial processing of basic visual information (e.g., light/dark, lines)."
+  },
+  "7Networks_LH_Vis_2": {
+    "zh": "左侧高级视觉皮层（V3/V4区），视觉网络次级区域，参与视觉形状、颜色的识别与整合。",
+    "en": "Left higher visual cortex (V3/V4), secondary region of the visual network, involved in recognition and integration of visual shapes and colors."
+  },
+  "7Networks_LH_Vis_3": {
+    "zh": "左侧枕颞视觉联合区，视觉网络下游区域，负责将视觉信息与物体识别、场景感知结合。",
+    "en": "Left occipitotemporal visual association area, downstream region of the visual network, responsible for combining visual information with object recognition and scene perception."
+  },
+  "7Networks_LH_SomMot_1": {
+    "zh": "左侧初级运动皮层（M1区），属于7-网络划分中的躯体运动网络，控制右侧肢体的自主运动执行。",
+    "en": "Left primary motor cortex (M1), part of the somatomotor network in 7-network parcellation, controls voluntary movement execution of the right limbs."
+  },
+  "7Networks_LH_SomMot_2": {
+    "zh": "左侧初级躯体感觉皮层（S1区），躯体运动网络核心区域，接收右侧躯体的触觉、痛觉、本体感觉信号。",
+    "en": "Left primary somatosensory cortex (S1), core region of the somatomotor network, receives tactile, pain, and proprioceptive signals from the right body."
+  },
+  "7Networks_LH_SomMot_3": {
+    "zh": "左侧次级运动皮层，躯体运动网络辅助区域，参与运动计划、动作协调与运动记忆提取。",
+    "en": "Left secondary motor cortex, auxiliary region of the somatomotor network, involved in motor planning, action coordination, and motor memory retrieval."
+  },
+  "7Networks_LH_SomMot_4": {
+    "zh": "左侧顶内沟运动联合区，躯体运动网络整合区域，负责运动意图与空间感知的结合。",
+    "en": "Left intraparietal sulcus motor association area, integration region of the somatomotor network, responsible for combining motor intention with spatial perception."
+  },
+  "7Networks_LH_DorsAttn_1": {
+    "zh": "左侧背侧注意网络核心区（顶内沟），7-网络划分中负责空间注意定向、视觉目标选择。",
+    "en": "Left core region of dorsal attention network (intraparietal sulcus), responsible for spatial attention orienting and visual target selection in 7-network parcellation."
+  },
+  "7Networks_LH_DorsAttn_2": {
+    "zh": "左侧额眼区，背侧注意网络关键节点，参与视觉注意引导的眼球运动控制（如扫视、注视）。",
+    "en": "Left frontal eye field, key node of dorsal attention network, involved in eye movement control guided by visual attention (e.g., saccades, fixation)."
+  },
+  "7Networks_LH_DorsAttn_3": {
+    "zh": "左侧上顶叶区，背侧注意网络延伸区域，整合空间注意与躯体感觉信息的跨模态处理。",
+    "en": "Left superior parietal lobule, extended region of dorsal attention network, integrates cross-modal processing of spatial attention and somatosensory information."
+  },
+  "7Networks_LH_SalVentAttn_1": {
+    "zh": "左侧脑岛/前扣带回区，属于7-网络划分中的显著/腹侧注意网络，负责显著性刺激检测、情绪唤醒。",
+    "en": "Left insula/anterior cingulate cortex, part of the salience/ventral attention network in 7-network parcellation, responsible for salient stimulus detection and emotional arousal."
+  },
+  "7Networks_LH_SalVentAttn_2": {
+    "zh": "左侧腹外侧前额叶区，显著/腹侧注意网络调控节点，参与注意从内源性到外源性刺激的切换。",
+    "en": "Left ventrolateral prefrontal cortex, regulatory node of salience/ventral attention network, involved in switching attention from endogenous to exogenous stimuli."
+  },
+  "7Networks_LH_SalVentAttn_3": {
+    "zh": "左侧颞上沟区，显著/腹侧注意网络感知节点，检测环境中的行为相关显著性社交刺激。",
+    "en": "Left superior temporal sulcus, perceptual node of salience/ventral attention network, detects behaviorally relevant salient social stimuli in the environment."
+  },
+  "7Networks_LH_Limbic_1": {
+    "zh": "左侧海马旁回，7-网络划分中的边缘网络核心区，参与情景记忆编码、空间导航与情绪调节。",
+    "en": "Left parahippocampal gyrus, core region of limbic network in 7-network parcellation, involved in episodic memory encoding, spatial navigation, and emotional regulation."
+  },
+  "7Networks_LH_Limbic_2": {
+    "zh": "左侧杏仁核/海马复合体，边缘网络关键区域，介导恐惧情绪处理、情绪记忆形成与提取。",
+    "en": "Left amygdala/hippocampal complex, key region of limbic network, mediates fear emotion processing and emotional memory formation/retrieval."
+  },
+  "7Networks_LH_Limbic_3": {
+    "zh": "左侧后扣带回，边缘网络与默认网络交界区，参与自传体记忆提取、情绪与自我参照加工。",
+    "en": "Left posterior cingulate cortex, boundary region of limbic and default mode networks, involved in autobiographical memory retrieval, emotion, and self-referential processing."
+  },
+  "7Networks_LH_Cont_1": {
+    "zh": "左侧背外侧前额叶（DLPFC），7-网络划分中的控制网络核心区，负责工作记忆、认知控制、决策制定。",
+    "en": "Left dorsolateral prefrontal cortex (DLPFC), core region of control network in 7-network parcellation, responsible for working memory, cognitive control, and decision-making."
+  },
+  "7Networks_LH_Cont_2": {
+    "zh": "左侧背内侧前额叶，控制网络高级调控区，参与目标导向行为、自我监控与冲突解决。",
+    "en": "Left dorsomedial prefrontal cortex, higher regulatory region of control network, involved in goal-directed behavior, self-monitoring, and conflict resolution."
+  },
+  "7Networks_LH_Cont_3": {
+    "zh": "左侧外侧顶叶区，控制网络后节点，整合认知控制与空间注意的跨脑区信息传递。",
+    "en": "Left lateral parietal lobe, posterior node of control network, integrates cross-regional information transmission of cognitive control and spatial attention."
+  },
+  "7Networks_LH_Cont_4": {
+    "zh": "左侧额下回（布洛卡区），控制网络语言子区，参与言语产生、语言执行控制。",
+    "en": "Left inferior frontal gyrus (Broca's area), language subregion of control network, involved in speech production and language executive control."
+  },
+  "7Networks_LH_Default_1": {
+    "zh": "左侧内侧前额叶（mPFC），7-网络划分中的默认网络核心区，负责自我参照思考、心理理论加工。",
+    "en": "Left medial prefrontal cortex (mPFC), core region of default mode network in 7-network parcellation, responsible for self-referential thinking and theory of mind processing."
+  },
+  "7Networks_LH_Default_2": {
+    "zh": "左侧后扣带回/楔前叶，默认网络关键节点，参与记忆提取、自我意识与场景构建。",
+    "en": "Left posterior cingulate cortex/precuneus, key node of default mode network, involved in memory retrieval, self-awareness, and scene construction."
+  },
+  "7Networks_LH_Default_3": {
+    "zh": "左侧角回，默认网络语言子区，负责语义记忆提取、语言理解的跨模态整合。",
+    "en": "Left angular gyrus, language subregion of default mode network, responsible for semantic memory retrieval and cross-modal integration of language comprehension."
+  },
+  "7Networks_LH_Default_4": {
+    "zh": "左侧颞顶联合区（TPJ），默认网络社交认知区，参与他人心理状态推断、自我-他人区分。",
+    "en": "Left temporoparietal junction (TPJ), social cognitive region of default mode network, involved in inferring others' mental states and self-other distinction."
+  },
+  "7Networks_RH_Vis_1": {
+    "zh": "右侧初级视觉皮层（V1/V2区），7-网络划分中的视觉网络核心区域，主要负责基础视觉信息（如明暗、线条）的初步处理。",
+    "en": "Right primary visual cortex (V1/V2), core region of the visual network in 7-network parcellation, responsible for initial processing of basic visual information (e.g., light/dark, lines)."
+  },
+  "7Networks_RH_Vis_2": {
+    "zh": "右侧高级视觉皮层（V3/V4区），视觉网络次级区域，参与视觉形状、颜色的识别与整合。",
+    "en": "Right higher visual cortex (V3/V4), secondary region of the visual network, involved in recognition and integration of visual shapes and colors."
+  },
+  "7Networks_RH_Vis_3": {
+    "zh": "右侧枕颞视觉联合区，视觉网络下游区域，负责将视觉信息与物体识别、场景感知结合。",
+    "en": "Right occipitotemporal visual association area, downstream region of the visual network, responsible for combining visual information with object recognition and scene perception."
+  },
+  "7Networks_RH_SomMot_1": {
+    "zh": "右侧初级运动皮层（M1区），属于7-网络划分中的躯体运动网络，控制左侧肢体的自主运动执行。",
+    "en": "Right primary motor cortex (M1), part of the somatomotor network in 7-network parcellation, controls voluntary movement execution of the left limbs."
+  },
+  "7Networks_RH_SomMot_2": {
+    "zh": "右侧初级躯体感觉皮层（S1区），躯体运动网络核心区域，接收左侧躯体的触觉、痛觉、本体感觉信号。",
+    "en": "Right primary somatosensory cortex (S1), core region of the somatomotor network, receives tactile, pain, and proprioceptive signals from the left body."
+  },
+  "7Networks_RH_SomMot_3": {
+    "zh": "右侧次级运动皮层，躯体运动网络辅助区域，参与运动计划、动作协调与运动记忆提取。",
+    "en": "Right secondary motor cortex, auxiliary region of the somatomotor network, involved in motor planning, action coordination, and motor memory retrieval."
+  },
+  "7Networks_RH_SomMot_4": {
+    "zh": "右侧顶内沟运动联合区，躯体运动网络整合区域，负责运动意图与空间感知的结合。",
+    "en": "Right intraparietal sulcus motor association area, integration region of the somatomotor network, responsible for combining motor intention with spatial perception."
+  },
+  "7Networks_RH_DorsAttn_1": {
+    "zh": "右侧背侧注意网络核心区（顶内沟），7-网络划分中负责空间注意定向、视觉目标选择。",
+    "en": "Right core region of dorsal attention network (intraparietal sulcus), responsible for spatial attention orienting and visual target selection in 7-network parcellation."
+  },
+  "7Networks_RH_DorsAttn_2": {
+    "zh": "右侧额眼区，背侧注意网络关键节点，参与视觉注意引导的眼球运动控制（如扫视、注视）。",
+    "en": "Right frontal eye field, key node of dorsal attention network, involved in eye movement control guided by visual attention (e.g., saccades, fixation)."
+  },
+  "7Networks_RH_DorsAttn_3": {
+    "zh": "右侧上顶叶区，背侧注意网络延伸区域，整合空间注意与躯体感觉信息的跨模态处理。",
+    "en": "Right superior parietal lobule, extended region of dorsal attention network, integrates cross-modal processing of spatial attention and somatosensory information."
+  },
+  "7Networks_RH_SalVentAttn_1": {
+    "zh": "右侧脑岛/前扣带回区，属于7-网络划分中的显著/腹侧注意网络，负责显著性刺激检测、情绪唤醒。",
+    "en": "Right insula/anterior cingulate cortex, part of the salience/ventral attention network in 7-network parcellation, responsible for salient stimulus detection and emotional arousal."
+  },
+  "7Networks_RH_SalVentAttn_2": {
+    "zh": "右侧腹外侧前额叶区，显著/腹侧注意网络调控节点，参与注意从内源性到外源性刺激的切换。",
+    "en": "Right ventrolateral prefrontal cortex, regulatory node of salience/ventral attention network, involved in switching attention from endogenous to exogenous stimuli."
+  },
+  "7Networks_RH_SalVentAttn_3": {
+    "zh": "右侧颞上沟区，显著/腹侧注意网络感知节点，检测环境中的行为相关显著性社交刺激。",
+    "en": "Right superior temporal sulcus, perceptual node of salience/ventral attention network, detects behaviorally relevant salient social stimuli in the environment."
+  },
+  "7Networks_RH_Limbic_1": {
+    "zh": "右侧海马旁回，7-网络划分中的边缘网络核心区，参与情景记忆编码、空间导航与情绪调节。",
+    "en": "Right parahippocampal gyrus, core region of limbic network in 7-network parcellation, involved in episodic memory encoding, spatial navigation, and emotional regulation."
+  },
+  "7Networks_RH_Limbic_2": {
+    "zh": "右侧杏仁核/海马复合体，边缘网络关键区域，介导恐惧情绪处理、情绪记忆形成与提取。",
+    "en": "Right amygdala/hippocampal complex, key region of limbic network, mediates fear emotion processing and emotional memory formation/retrieval."
+  },
+  "7Networks_RH_Limbic_3": {
+    "zh": "右侧后扣带回，边缘网络与默认网络交界区，参与自传体记忆提取、情绪与自我参照加工。",
+    "en": "Right posterior cingulate cortex, boundary region of limbic and default mode networks, involved in autobiographical memory retrieval, emotion, and self-referential processing."
+  },
+  "7Networks_RH_Cont_1": {
+    "zh": "右侧背外侧前额叶（DLPFC），7-网络划分中的控制网络核心区，负责工作记忆、认知控制、决策制定。",
+    "en": "Right dorsolateral prefrontal cortex (DLPFC), core region of control network in 7-network parcellation, responsible for working memory, cognitive control, and decision-making."
+  },
+  "7Networks_RH_Cont_2": {
+    "zh": "右侧背内侧前额叶，控制网络高级调控区，参与目标导向行为、自我监控与冲突解决。",
+    "en": "Right dorsomedial prefrontal cortex, higher regulatory region of control network, involved in goal-directed behavior, self-monitoring, and conflict resolution."
+  },
+  "7Networks_RH_Cont_3": {
+    "zh": "右侧外侧顶叶区，控制网络后节点，整合认知控制与空间注意的跨脑区信息传递。",
+    "en": "Right lateral parietal lobe, posterior node of control network, integrates cross-regional information transmission of cognitive control and spatial attention."
+  },
+  "7Networks_RH_Cont_4": {
+    "zh": "右侧额下回，控制网络非语言认知区，参与抑制控制、情绪调节的执行功能。",
+    "en": "Right inferior frontal gyrus, non-linguistic cognitive region of control network, involved in executive functions of inhibitory control and emotional regulation."
+  },
+  "7Networks_RH_Default_1": {
+    "zh": "右侧内侧前额叶（mPFC），7-网络划分中的默认网络核心区，负责自我参照思考、心理理论加工。",
+    "en": "Right medial prefrontal cortex (mPFC), core region of default mode network in 7-network parcellation, responsible for self-referential thinking and theory of mind processing."
+  },
+  "7Networks_RH_Default_2": {
+    "zh": "右侧后扣带回/楔前叶，默认网络关键节点，参与记忆提取、自我意识与场景构建。",
+    "en": "Right posterior cingulate cortex/precuneus, key node of default mode network, involved in memory retrieval, self-awareness, and scene construction."
+  },
+  "7Networks_RH_Default_3": {
+    "zh": "右侧角回，默认网络空间认知子区，负责空间记忆提取、视觉-空间信息的跨模态整合。",
+    "en": "Right angular gyrus, spatial cognitive subregion of default mode network, responsible for spatial memory retrieval and cross-modal integration of visual-spatial information."
+  },
+  "7Networks_RH_Default_4": {
+    "zh": "右侧颞顶联合区（TPJ），默认网络社交认知区，参与他人心理状态推断、自我-他人区分。",
+    "en": "Right temporoparietal junction (TPJ), social cognitive region of default mode network, involved in inferring others' mental states and self-other distinction."
+  },
+  "7Networks_LH_Vis_4": {
+    "zh": "左侧梭状回，视觉网络面孔识别核心区，7-网络划分中负责面孔、物体的精细视觉识别。",
+    "en": "Left fusiform gyrus, core region of face recognition in visual network, responsible for fine-grained visual recognition of faces and objects in 7-network parcellation."
+  },
+  "7Networks_LH_Vis_5": {
+    "zh": "左侧枕极区，视觉网络最末端区域，接收视网膜输入的基础视觉信号并初步编码。",
+    "en": "Left occipital pole, most distal region of visual network, receives basic visual signals from retinal input and performs initial encoding."
+  },
+  "7Networks_LH_SomMot_5": {
+    "zh": "左侧中央后回下部，躯体运动网络头面部感觉区，接收面部、口腔、舌的躯体感觉信号。",
+    "en": "Left inferior postcentral gyrus, head and face sensory region of somatomotor network, receives somatosensory signals from face, mouth, and tongue."
+  },
+  "7Networks_LH_DorsAttn_4": {
+    "zh": "左侧中颞区（MT/MST），背侧注意网络运动视觉区，负责视觉运动感知、物体运动方向检测。",
+    "en": "Left middle temporal area (MT/MST), motion visual region of dorsal attention network, responsible for visual motion perception and object motion direction detection."
+  },
+  "7Networks_LH_SalVentAttn_4": {
+    "zh": "左侧前脑岛，显著/腹侧注意网络情绪核心区，介导内脏感觉、情绪体验与自主神经调控。",
+    "en": "Left anterior insula, emotional core region of salience/ventral attention network, mediates visceral sensation, emotional experience, and autonomic regulation."
+  },
+  "7Networks_LH_Limbic_4": {
+    "zh": "左侧扣带回中部，边缘网络情绪调节区，参与情绪表达、压力应对与奖赏加工。",
+    "en": "Left midcingulate cortex, emotional regulation region of limbic network, involved in emotional expression, stress coping, and reward processing."
+  },
+  "7Networks_LH_Cont_5": {
+    "zh": "左侧额中回，控制网络执行功能区，参与工作记忆刷新、任务切换的认知控制。",
+    "en": "Left middle frontal gyrus, executive function region of control network, involved in working memory updating and cognitive control of task switching."
+  },
+  "7Networks_LH_Default_5": {
+    "zh": "左侧颞中回，默认网络语义记忆区，参与语义知识存储、概念理解与语言联想。",
+    "en": "Left middle temporal gyrus, semantic memory region of default mode network, involved in semantic knowledge storage, conceptual understanding, and linguistic association."
+  },
+  "7Networks_RH_Vis_4": {
+    "zh": "右侧梭状回，视觉网络物体识别核心区，7-网络划分中负责场景、物体的精细视觉识别。",
+    "en": "Right fusiform gyrus, core region of object recognition in visual network, responsible for fine-grained visual recognition of scenes and objects in 7-network parcellation."
+  },
+  "7Networks_RH_Vis_5": {
+    "zh": "右侧枕极区，视觉网络最末端区域，接收视网膜输入的基础视觉信号并初步编码。",
+    "en": "Right occipital pole, most distal region of visual network, receives basic visual signals from retinal input and performs initial encoding."
+  },
+  "7Networks_RH_SomMot_5": {
+    "zh": "右侧中央后回下部，躯体运动网络头面部感觉区，接收面部、口腔、舌的躯体感觉信号。",
+    "en": "Right inferior postcentral gyrus, head and face sensory region of somatomotor network, receives somatosensory signals from face, mouth, and tongue."
+  },
+  "7Networks_RH_DorsAttn_4": {
+    "zh": "右侧中颞区（MT/MST），背侧注意网络运动视觉区，负责视觉运动感知、物体运动方向检测。",
+    "en": "Right middle temporal area (MT/MST), motion visual region of dorsal attention network, responsible for visual motion perception and object motion direction detection."
+  },
+  "7Networks_RH_SalVentAttn_4": {
+    "zh": "右侧前脑岛，显著/腹侧注意网络情绪核心区，介导内脏感觉、情绪体验与自主神经调控。",
+    "en": "Right anterior insula, emotional core region of salience/ventral attention network, mediates visceral sensation, emotional experience, and autonomic regulation."
+  },
+  "7Networks_RH_Limbic_4": {
+    "zh": "右侧扣带回中部，边缘网络情绪调节区，参与情绪表达、压力应对与奖赏加工。",
+    "en": "Right midcingulate cortex, emotional regulation region of limbic network, involved in emotional expression, stress coping, and reward processing."
+  },
+  "7Networks_RH_Cont_5": {
+    "zh": "右侧额中回，控制网络执行功能区，参与空间工作记忆、视觉注意分配的认知控制。",
+    "en": "Right middle frontal gyrus, executive function region of control network, involved in spatial working memory and cognitive control of visual attention allocation."
+  },
+  "7Networks_RH_Default_5": {
+    "zh": "右侧颞中回，默认网络情景记忆区，参与自传体记忆细节提取、场景重构与时间感知。",
+    "en": "Right middle temporal gyrus, episodic memory region of default mode network, involved in autobiographical memory detail extraction, scene reconstruction, and time perception."
+  },
+  "7Networks_LH_Vis_6": {
+    "zh": "左侧颞枕交界区，视觉网络语言视觉区，负责文字识别、视觉语言信息的初步加工。",
+    "en": "Left temporo-occipital junction, visual language region of visual network, responsible for text recognition and initial processing of visual language information."
+  },
+  "7Networks_LH_Vis_7": {
+    "zh": "左侧舌回，视觉网络颜色感知区，7-网络划分中负责颜色恒常性感知、视觉场景的颜色编码。",
+    "en": "Left lingual gyrus, color perception region of visual network, responsible for color constancy perception and color encoding of visual scenes in 7-network parcellation."
+  },
+  "7Networks_LH_SomMot_6": {
+    "zh": "左侧中央前回下部，躯体运动网络头面部运动区，控制面部表情、口腔运动与言语相关动作。",
+    "en": "Left inferior precentral gyrus, head and face motor region of somatomotor network, controls facial expressions, oral movements, and speech-related actions."
+  },
+  "7Networks_LH_SomMot_7": {
+    "zh": "左侧顶下小叶，躯体运动网络感觉运动整合区，参与触觉识别、工具使用的运动控制。",
+    "en": "Left inferior parietal lobule, sensorimotor integration region of somatomotor network, involved in tactile recognition and motor control of tool use."
+  },
+  "7Networks_LH_DorsAttn_5": {
+    "zh": "左侧上颞回后部，背侧注意网络听觉-视觉整合区，整合听觉空间信息与视觉注意定向。",
+    "en": "Left posterior superior temporal gyrus, audio-visual integration region of dorsal attention network, integrates auditory spatial information with visual attention orienting."
+  },
+  "7Networks_LH_SalVentAttn_5": {
+    "zh": "左侧前扣带回背侧，显著/腹侧注意网络冲突监控区，检测认知冲突并调控注意资源分配。",
+    "en": "Left dorsal anterior cingulate cortex, conflict monitoring region of salience/ventral attention network, detects cognitive conflict and regulates attention resource allocation."
+  },
+  "7Networks_LH_Limbic_5": {
+    "zh": "左侧乳头体，边缘网络记忆中继区，介导海马与下丘脑的记忆信号传递，参与空间记忆。",
+    "en": "Left mammillary body, memory relay region of limbic network, mediates memory signal transmission between hippocampus and hypothalamus, involved in spatial memory."
+  },
+  "7Networks_LH_Cont_6": {
+    "zh": "左侧额上回，控制网络高级认知区，参与计划、推理与目标导向的高级执行功能。",
+    "en": "Left superior frontal gyrus, higher cognitive region of control network, involved in planning, reasoning, and goal-directed higher executive functions."
+  },
+  "7Networks_LH_Cont_7": {
+    "zh": "左侧尾状核头，控制网络基底节节点，参与运动执行、认知控制的奖赏依赖调节。",
+    "en": "Left caudate head, basal ganglia node of control network, involved in reward-dependent regulation of motor execution and cognitive control."
+  },
+  "7Networks_LH_Default_6": {
+    "zh": "左侧海马，默认网络核心记忆区，负责情景记忆编码、新记忆形成与记忆巩固。",
+    "en": "Left hippocampus, core memory region of default mode network, responsible for episodic memory encoding, new memory formation, and memory consolidation."
+  },
+  "7Networks_LH_Default_7": {
+    "zh": "左侧眶额回，默认网络价值判断区，参与奖励评估、情绪价值的自我参照加工。",
+    "en": "Left orbitofrontal gyrus, value judgment region of default mode network, involved in reward evaluation and self-referential processing of emotional value."
+  },
+  "7Networks_RH_Vis_6": {
+    "zh": "右侧颞枕交界区，视觉网络空间视觉区，负责场景空间布局感知、三维视觉加工。",
+    "en": "Right temporo-occipital junction, spatial visual region of visual network, responsible for scene spatial layout perception and 3D visual processing."
+  },
+  "7Networks_RH_Vis_7": {
+    "zh": "右侧舌回，视觉网络形状感知区，7-网络划分中负责物体轮廓、形状的视觉编码。",
+    "en": "Right lingual gyrus, shape perception region of visual network, responsible for visual encoding of object contours and shapes in 7-network parcellation."
+  },
+  "7Networks_RH_SomMot_6": {
+    "zh": "右侧中央前回下部，躯体运动网络头面部运动区，控制面部表情、口腔运动与非言语动作。",
+    "en": "Right inferior precentral gyrus, head and face motor region of somatomotor network, controls facial expressions, oral movements, and non-verbal actions."
+  },
+  "7Networks_RH_SomMot_7": {
+    "zh": "右侧顶下小叶，躯体运动网络感觉运动整合区，参与空间触觉识别、肢体位置感知。",
+    "en": "Right inferior parietal lobule, sensorimotor integration region of somatomotor network, involved in spatial tactile recognition and limb position perception."
+  },
+  "7Networks_RH_DorsAttn_5": {
+    "zh": "右侧上颞回后部，背侧注意网络听觉空间区，负责声源定位、听觉注意定向的空间编码。",
+    "en": "Right posterior superior temporal gyrus, auditory spatial region of dorsal attention network, responsible for sound source localization and spatial encoding of auditory attention orienting."
+  },
+  "7Networks_RH_SalVentAttn_5": {
+    "zh": "右侧前扣带回背侧，显著/腹侧注意网络冲突监控区，检测行为冲突并调控运动反应抑制。",
+    "en": "Right dorsal anterior cingulate cortex, conflict monitoring region of salience/ventral attention network, detects behavioral conflict and regulates motor response inhibition."
+  },
+  "7Networks_RH_Limbic_5": {
+    "zh": "右侧乳头体，边缘网络记忆中继区，介导海马与下丘脑的记忆信号传递，参与情绪记忆。",
+    "en": "Right mammillary body, memory relay region of limbic network, mediates memory signal transmission between hippocampus and hypothalamus, involved in emotional memory."
+  },
+  "7Networks_RH_Cont_6": {
+    "zh": "右侧额上回，控制网络空间认知区，参与空间推理、视觉空间问题解决的执行控制。",
+    "en": "Right superior frontal gyrus, spatial cognitive region of control network, involved in spatial reasoning and executive control of visual-spatial problem solving."
+  },
+  "7Networks_RH_Cont_7": {
+    "zh": "右侧尾状核头，控制网络基底节节点，参与运动选择、认知控制的冲突解决调节。",
+    "en": "Right caudate head, basal ganglia node of control network, involved in motor selection and conflict resolution regulation of cognitive control."
+  },
+  "7Networks_RH_Default_6": {
+    "zh": "右侧海马，默认网络核心记忆区，负责情景记忆提取、空间导航与环境熟悉度识别。",
+    "en": "Right hippocampus, core memory region of default mode network, responsible for episodic memory retrieval, spatial navigation, and environmental familiarity recognition."
+  },
+  "7Networks_RH_Default_7": {
+    "zh": "右侧眶额回，默认网络情绪评估区，参与负性情绪评估、惩罚相关的价值判断加工。",
+    "en": "Right orbitofrontal gyrus, emotional evaluation region of default mode network, involved in negative emotion evaluation and punishment-related value judgment processing."
+  },
+  "7Networks_LH_Vis_8": {
+    "zh": "左侧枕中回，视觉网络初级视觉整合区，7-网络划分中负责视觉方位、运动的基础编码。",
+    "en": "Left middle occipital gyrus, primary visual integration region of visual network, responsible for basic encoding of visual orientation and motion in 7-network parcellation."
+  },
+  "7Networks_LH_SomMot_8": {
+    "zh": "左侧辅助运动区（SMA），躯体运动网络运动计划核心区，参与复杂运动序列的编程与执行。",
+    "en": "Left supplementary motor area (SMA), core motor planning region of somatomotor network, involved in programming and execution of complex motor sequences."
+  },
+  "7Networks_LH_DorsAttn_6": {
+    "zh": "左侧顶下小叶后部，背侧注意网络空间注意区，整合视觉空间信息与动作意图的转换。",
+    "en": "Left posterior inferior parietal lobule, spatial attention region of dorsal attention network, integrates conversion of visual-spatial information and action intention."
+  },
+  "7Networks_LH_SalVentAttn_6": {
+    "zh": "左侧腹前扣带回，显著/腹侧注意网络情绪注意区，介导情绪刺激的注意捕获与优先级分配。",
+    "en": "Left ventral anterior cingulate cortex, emotional attention region of salience/ventral attention network, mediates attention capture and priority allocation of emotional stimuli."
+  },
+  "7Networks_LH_Limbic_6": {
+    "zh": "左侧下丘脑，边缘网络自主神经调控区，参与情绪驱动的生理反应（如心率、血压）调节。",
+    "en": "Left hypothalamus, autonomic regulation region of limbic network, involved in regulation of emotion-driven physiological responses (e.g., heart rate, blood pressure)."
+  },
+  "7Networks_LH_Cont_8": {
+    "zh": "左侧眶额下回，控制网络冲动控制区，参与延迟满足、冲动行为抑制的执行功能。",
+    "en": "Left inferior orbitofrontal gyrus, impulse control region of control network, involved in executive functions of delayed gratification and impulsive behavior inhibition."
+  },
+  "7Networks_LH_Default_8": {
+    "zh": "左侧楔前叶，默认网络自我意识核心区，参与自我反思、自传体记忆的情景构建。",
+    "en": "Left precuneus, core self-awareness region of default mode network, involved in self-reflection and episodic construction of autobiographical memory."
+  },
+  "7Networks_RH_Vis_8": {
+    "zh": "右侧枕中回，视觉网络初级视觉整合区，7-网络划分中负责视觉对比度、纹理的基础编码。",
+    "en": "Right middle occipital gyrus, primary visual integration region of visual network, responsible for basic encoding of visual contrast and texture in 7-network parcellation."
+  },
+  "7Networks_RH_SomMot_8": {
+    "zh": "右侧辅助运动区（SMA），躯体运动网络运动协调核心区，参与双侧肢体协同运动的控制。",
+    "en": "Right supplementary motor area (SMA), core motor coordination region of somatomotor network, involved in control of bilateral limb synergistic movement."
+  },
+  "7Networks_RH_DorsAttn_6": {
+    "zh": "右侧顶下小叶后部，背侧注意网络跨模态注意区，整合听觉-视觉空间注意的协同定向。",
+    "en": "Right posterior inferior parietal lobule, cross-modal attention region of dorsal attention network, integrates synergistic orienting of audio-visual spatial attention."
+  },
+  "7Networks_RH_SalVentAttn_6": {
+    "zh": "右侧腹前扣带回，显著/腹侧注意网络社交注意区，介导社交刺激的显著性检测与注意分配。",
+    "en": "Right ventral anterior cingulate cortex, social attention region of salience/ventral attention network, mediates salient detection and attention allocation of social stimuli."
+  },
+  "7Networks_RH_Limbic_6": {
+    "zh": "右侧下丘脑，边缘网络动机调控区，参与奖赏驱动的行为动机、食欲与睡眠的调节。",
+    "en": "Right hypothalamus, motivational regulation region of limbic network, involved in reward-driven behavioral motivation, appetite, and sleep regulation."
+  },
+  "7Networks_RH_Cont_8": {
+    "zh": "右侧眶额下回，控制网络情绪调控区，参与情绪冲动抑制、奖赏延迟的决策控制。",
+    "en": "Right inferior orbitofrontal gyrus, emotional regulation region of control network, involved in emotional impulse inhibition and decision control of reward delay."
+  },
+  "7Networks_RH_Default_8": {
+    "zh": "右侧楔前叶，默认网络自我参照核心区，参与自我感知、心理时间旅行（过去/未来思考）。",
+    "en": "Right precuneus, core self-referential region of default mode network, involved in self-perception and mental time travel (past/future thinking)."
+  },
+  "7Networks_LH_Vis_9": {
+    "zh": "左侧颞下回，视觉网络物体分类区，7-网络划分中负责物体范畴识别、视觉概念表征。",
+    "en": "Left inferior temporal gyrus, object classification region of visual network, responsible for object category recognition and visual conceptual representation in 7-network parcellation."
+  },
+  "7Networks_LH_SomMot_9": {
+    "zh": "左侧前运动皮层，躯体运动网络运动准备区，参与运动意图形成、动作序列的预编程。",
+    "en": "Left premotor cortex, motor preparation region of somatomotor network, involved in motor intention formation and preprogramming of action sequences."
+  },
+  "7Networks_LH_DorsAttn_7": {
+    "zh": "左侧额上回后部，背侧注意网络注意维持区，负责持续视觉注意、目标追踪的注意稳定。",
+    "en": "Left posterior superior frontal gyrus, attention maintenance region of dorsal attention network, responsible for sustained visual attention and attention stability in target tracking."
+  },
+  "7Networks_LH_SalVentAttn_7": {
+    "zh": "左侧颞极，显著/腹侧注意网络情绪记忆区，介导情绪刺激的记忆巩固与显著性标记。",
+    "en": "Left temporal pole, emotional memory region of salience/ventral attention network, mediates memory consolidation and salience marking of emotional stimuli."
+  },
+  "7Networks_LH_Limbic_7": {
+    "zh": "左侧缰核，边缘网络情绪调节区，参与负性情绪（如焦虑、悲伤）的处理与调控。",
+    "en": "Left habenula, emotional regulation region of limbic network, involved in processing and regulation of negative emotions (e.g., anxiety, sadness)."
+  },
+  "7Networks_LH_Cont_9": {
+    "zh": "左侧背侧前扣带回，控制网络认知监控区，参与任务表现监控、错误检测与策略调整。",
+    "en": "Left dorsal anterior cingulate cortex, cognitive monitoring region of control network, involved in task performance monitoring, error detection, and strategy adjustment."
+  },
+  "7Networks_LH_Default_9": {
+    "zh": "左侧颞下回后部，默认网络语义整合区，参与跨模态语义信息整合、概念联想加工。",
+    "en": "Left posterior inferior temporal gyrus, semantic integration region of default mode network, involved in cross-modal semantic information integration and conceptual association processing."
+  },
+  "7Networks_RH_Vis_9": {
+    "zh": "右侧颞下回，视觉网络场景识别区，7-网络划分中负责环境场景分类、空间布局表征。",
+    "en": "Right inferior temporal gyrus, scene recognition region of visual network, responsible for environmental scene classification and spatial layout representation in 7-network parcellation."
+  },
+  "7Networks_RH_SomMot_9": {
+    "zh": "右侧前运动皮层，躯体运动网络运动模仿区，参与动作观察、模仿学习的运动表征。",
+    "en": "Right premotor cortex, motor imitation region of somatomotor network, involved in motor representation of action observation and imitation learning."
+  },
+  "7Networks_RH_DorsAttn_7": {
+    "zh": "右侧额上回后部，背侧注意网络听觉注意区，负责持续听觉注意、声音目标的追踪稳定。",
+    "en": "Right posterior superior frontal gyrus, auditory attention region of dorsal attention network, responsible for sustained auditory attention and tracking stability of sound targets."
+  },
+  "7Networks_RH_SalVentAttn_7": {
+    "zh": "右侧颞极，显著/腹侧注意网络社交情绪区，介导社交刺激的显著性检测与情绪评估。",
+    "en": "Right temporal pole, social emotional region of salience/ventral attention network, mediates salient detection and emotional evaluation of social stimuli."
+  },
+  "7Networks_RH_Limbic_7": {
+    "zh": "右侧缰核，边缘网络奖赏调节区，参与奖赏缺失、失望情绪的处理与动机调控。",
+    "en": "Right habenula, reward regulation region of limbic network, involved in processing of reward loss, disappointment emotion, and motivation regulation."
+  },
+  "7Networks_RH_Cont_9": {
+    "zh": "右侧背侧前扣带回，控制网络行为监控区，参与动作监控、反应冲突解决与运动校正。",
+    "en": "Right dorsal anterior cingulate cortex, behavioral monitoring region of control network, involved in action monitoring, response conflict resolution, and motor correction."
+  },
+  "7Networks_RH_Default_9": {
+    "zh": "右侧颞下回后部，默认网络空间语义区，参与空间关系表征、场景语义的整合加工。",
+    "en": "Right posterior inferior temporal gyrus, spatial semantic region of default mode network, involved in spatial relationship representation and scene semantic integration processing."
+  },
+  "7Networks_LH_Vis_10": {
+    "zh": "左侧枕上回，视觉网络视觉注意区，7-网络划分中负责视觉刺激的选择性注意过滤。",
+    "en": "Left superior occipital gyrus, visual attention region of visual network, responsible for selective attention filtering of visual stimuli in 7-network parcellation."
+  },
+  "7Networks_LH_SomMot_10": {
+    "zh": "左侧岛盖部，躯体运动网络言语运动区，参与言语发音、唇舌运动的精细控制。",
+    "en": "Left operculum, speech motor region of somatomotor network, involved in fine control of speech articulation and lip-tongue movements."
+  },
+  "7Networks_LH_DorsAttn_8": {
+    "zh": "左侧楔叶，背侧注意网络视觉空间区，负责视觉空间框架构建、物体位置编码。",
+    "en": "Left cuneus, visual spatial region of dorsal attention network, responsible for visual spatial frame construction and object position encoding."
+  },
+  "7Networks_LH_SalVentAttn_8": {
+    "zh": "左侧背外侧前额叶下部，显著/腹侧注意网络注意调控区，介导外源性注意的快速定向。",
+    "en": "Left inferior dorsolateral prefrontal cortex, attention regulation region of salience/ventral attention network, mediates rapid orienting of exogenous attention."
+  },
+  "7Networks_LH_Limbic_8": {
+    "zh": "左侧隔区，边缘网络奖赏加工区，参与愉悦情绪体验、奖赏预期的神经调控。",
+    "en": "Left septal area, reward processing region of limbic network, involved in neural regulation of pleasurable emotional experience and reward anticipation."
+  },
+  "7Networks_LH_Cont_10": {
+    "zh": "左侧尾状核体，控制网络基底节调控区，参与认知控制的时序调节、任务切换的时序编码。",
+    "en": "Left caudate body, basal ganglia regulatory region of control network, involved in temporal regulation of cognitive control and temporal encoding of task switching."
+  },
+  "7Networks_LH_Default_10": {
+    "zh": "左侧颞顶沟，默认网络社交认知区，参与他人行为意图推断、社会互动的心理模拟。",
+    "en": "Left temporoparietal sulcus, social cognitive region of default mode network, involved in inferring others' behavioral intentions and mental simulation of social interaction."
+  },
+  "7Networks_RH_Vis_10": {
+    "zh": "右侧枕上回，视觉网络视觉过滤区，7-网络划分中负责无关视觉刺激的抑制过滤。",
+    "en": "Right superior occipital gyrus, visual filtering region of visual network, responsible for inhibitory filtering of irrelevant visual stimuli in 7-network parcellation."
+  },
+  "7Networks_RH_SomMot_10": {
+    "zh": "右侧岛盖部，躯体运动网络非言语运动区，参与手势动作、面部表情的运动控制。",
+    "en": "Right operculum, non-verbal motor region of somatomotor network, involved in motor control of gestural movements and facial expressions."
+  },
+  "7Networks_RH_DorsAttn_8": {
+    "zh": "右侧楔叶，背侧注意网络场景构建区，负责三维场景的视觉空间整合、深度感知。",
+    "en": "Right cuneus, scene construction region of dorsal attention network, responsible for visual-spatial integration of 3D scenes and depth perception."
+  },
+  "7Networks_RH_SalVentAttn_8": {
+    "zh": "右侧背外侧前额叶下部，显著/腹侧注意网络注意切换区，介导内-外源性注意的灵活切换。",
+    "en": "Right inferior dorsolateral prefrontal cortex, attention switching region of salience/ventral attention network, mediates flexible switching of endogenous-exogenous attention."
+  },
+  "7Networks_RH_Limbic_8": {
+    "zh": "右侧隔区，边缘网络情绪安抚区，参与焦虑缓解、情绪平复的神经调控。",
+    "en": "Right septal area, emotional calming region of limbic network, involved in neural regulation of anxiety relief and emotional calming."
+  },
+  "7Networks_RH_Cont_10": {
+    "zh": "右侧尾状核体，控制网络基底节调控区，参与运动控制的时序调节、动作序列的时序编码。",
+    "en": "Right caudate body, basal ganglia regulatory region of control network, involved in temporal regulation of motor control and temporal encoding of action sequences."
+  },
+  "7Networks_RH_Default_10": {
+    "zh": "右侧颞顶沟，默认网络空间认知区，参与自我空间定位、环境导航的心理模拟。",
+    "en": "Right temporoparietal sulcus, spatial cognitive region of default mode network, involved in self-spatial localization and mental simulation of environmental navigation."
+  },
+  "Background": {
+    "zh": "Background 为非特异性背景区域，不归属于任何明确功能网络，通常作为信号噪声或未分类区域，在功能分析中常被排除。其本身无特定认知功能，主要用于区分真实脑区信号与背景干扰。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_Post_1": {
+    "zh": "该脑区位于左半球背侧注意网络后部，主要参与目标导向的注意力调控与视觉空间注意的维持。它在需要主动聚焦和转移注意力的任务中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_Post_2": {
+    "zh": "该脑区位于左半球背侧注意网络后部，主要参与目标导向的注意力调控与视觉信息的定向加工。它在执行需要主动聚焦和转移注意力的任务中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_Post_3": {
+    "zh": "该脑区位于左半球背侧注意网络后部，主要参与目标导向的注意控制和认知资源的定向调节，尤其在需要主动聚焦和转移注意力的任务中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_Post_4": {
+    "zh": "该脑区位于左半球背侧注意网络后部，主要参与目标导向的注意力调控与认知控制，尤其在空间注意的定向和维持中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_Post_5": {
+    "zh": "该脑区位于左半球背侧注意网络后部，主要参与目标导向的注意力调控与视觉信息的定向加工。它在需要主动聚焦和转移注意力的任务中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_Post_6": {
+    "zh": "该脑区位于左半球背侧注意网络后部，主要参与目标导向的注意力调控与认知控制，尤其在空间注意的定向和任务切换中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_PrCv_1": {
+    "zh": "该脑区位于左半球背侧注意网络的前扣带回皮层区域，主要参与目标导向的注意力调控与认知控制。它在任务切换、冲突监测和注意资源分配中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_DorsAttn_FEF_1": {
+    "zh": "该脑区位于左半球背侧注意网络的额叶眼动区（FEF），主要参与视觉注意的定向与目标导向性注意力控制，尤其在主动搜索和转移注意力时起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_ParOper_1": {
+    "zh": "该脑区位于左半球背侧注意网络，主要参与目标导向的注意力调控与认知控制，尤其在任务需求驱动的注意资源分配中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_FrOperIns_1": {
+    "zh": "该脑区位于左半球额颞叶交界处，属于腹侧注意网络，主要参与目标导向的注意力调控与内外部刺激的冲突监测。它在执行控制任务中协调注意资源，尤其在需要抑制干扰信息时发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_FrOperIns_2": {
+    "zh": "该脑区位于左半球背外侧前额叶-岛叶区域，属于腹侧注意网络，主要参与目标导向的注意力调控与内外部刺激的冲突监测。它在执行控制任务中协调注意力资源，尤其在需要抑制干扰或切换注意方向时发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_PFCl_1": {
+    "zh": "该脑区位于左半球背外侧前额叶皮层（PFCl），属于显著性网络（SalVentAttn）的腹侧注意子区，主要参与目标导向的注意控制与认知冲突处理。它在执行功能中负责调节注意力资源，支持对重要刺激的优先加工。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_Med_1": {
+    "zh": "该脑区位于左半球背侧注意网络的中内侧部分，主要参与目标导向的注意控制与认知控制加工，尤其在注意力的定向与维持中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_Med_2": {
+    "zh": "该脑区位于左半球腹侧注意网络的中部，主要参与目标导向的注意控制与注意力的定向调节。它在内外部刺激的筛选和注意力资源的分配中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_SalVentAttn_Med_3": {
+    "zh": "该脑区位于左半球背侧注意网络的中内侧部分，主要参与定向注意和目标导向的注意力调控，尤其在任务需求驱动的注意力转移中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Limbic_OFC_1": {
+    "zh": "该脑区位于左半球边缘系统眶额皮层（Limbic OFC）的第1分区，主要参与情绪调节与奖赏相关决策，尤其在负性情绪处理和情感价值评估中起关键作用。作为边缘网络的一部分，它倾向于整合内在情感状态与行为选择。",
+    "en": null
+  },
+  "7Networks_LH_Limbic_TempPole_1": {
+    "zh": "该脑区位于左半球边缘系统与颞极交界处，主要参与情绪调节与社会认知加工，尤其与情感记忆和自我相关思维有关。作为边缘网络的一部分，它在情绪意义评估和内省过程中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Limbic_TempPole_2": {
+    "zh": "该脑区位于左半球边缘系统与颞极的交界区域，主要参与情绪调节与社会认知加工。作为边缘网络的一部分，它在情感记忆整合与自我相关思维中发挥重要作用。",
+    "en": null
+  },
+  "7Networks_LH_Cont_Par_1": {
+    "zh": "该脑区位于左半球背侧注意网络（Cont）的顶叶部分，主要参与空间注意定向与目标导向的注意力调控，尤其在任务需求驱动的注意力转移中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Cont_PFCl_1": {
+    "zh": "该脑区位于左半球额叶，属于控制网络（Control Network）中的前额叶皮层区域，主要参与高级认知控制、工作记忆和目标导向行为的调节。其子区PFCl_1可能偏重于任务切换与注意力调控等执行功能。",
+    "en": null
+  },
+  "7Networks_LH_Cont_pCun_1": {
+    "zh": "该脑区位于左半球内侧顶叶，属于默认网络（Default Network）中的后扣带皮层子区，主要参与自我参照思维、记忆整合与心智游移等内省性认知过程。",
+    "en": null
+  },
+  "7Networks_LH_Cont_Cing_1": {
+    "zh": "该脑区位于左半球扣带皮层，属于控制网络（Control Network）的一部分，主要参与认知控制、冲突监测与注意力调控。其具体子区（Cont_Cing_1）可能偏重于执行功能中的任务监控与反应调整。",
+    "en": null
+  },
+  "7Networks_LH_Default_Temp_1": {
+    "zh": "该脑区位于左半球默认网络的颞叶部分，主要参与自我参照思维、记忆整合与情景回忆等内省性认知过程。它在静息态下活动较强，与心智游移和内在思维密切相关。",
+    "en": null
+  },
+  "7Networks_LH_Default_Temp_2": {
+    "zh": "该脑区位于左半球默认网络的颞叶区域，主要参与自我参照思维、记忆整合与情景回忆等内省性认知过程，可能在语义加工和心理时间旅行中发挥重要作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_Par_1": {
+    "zh": "该脑区位于左半球默认网络的顶叶部分，主要参与内部定向思维、自我参照加工和心智游移等内源性认知过程，可能在情景记忆整合与未来规划中发挥重要作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_Par_2": {
+    "zh": "该脑区位于左半球默认网络的顶叶部分，主要参与内部导向认知，如自我参照思维、心智游移和情景记忆提取。其功能偏重于对自身经历的整合与内在心理表征的构建。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_1": {
+    "zh": "该脑区位于左半球默认网络的前额叶皮层（PFC）区域，主要参与自我参照思维、心智游移和内在思维的调控。它在维持内部注意力、情景记忆检索和自我相关加工中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_2": {
+    "zh": "该脑区位于左半球默认网络的前额叶子区，主要参与自我参照思维、心智游移和内在目标导向的高级认知控制。它在内省、记忆整合与未来规划等高阶认知功能中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_3": {
+    "zh": "该脑区位于左半球默认网络的前额叶皮层子区，主要参与自我参照思维、心智游移和内在注意力调控。它在内省、记忆整合与未来规划等高级认知功能中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_4": {
+    "zh": "该脑区位于左半球默认网络的前额叶皮层子区，主要参与自我参照思维、心智游移和内在认知调控。它在维持内部注意力、情景记忆检索和目标导向思维中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_5": {
+    "zh": "该脑区位于左半球默认网络的前额叶皮层（PFC）子区，主要参与自我参照思维、心智游移和内在注意力调控。它在内省、情景记忆提取和未来规划等高级认知功能中起关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_6": {
+    "zh": "该脑区位于左半球默认网络的前额叶皮层区域，主要参与自我参照思维、心智游移和内在思维调控。它在内省、记忆整合与未来规划等高级认知功能中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_PFC_7": {
+    "zh": "该脑区位于左半球默认网络的前额叶皮层，主要参与自我参照思维、心智游移和内在认知控制。作为默认网络的子区，它可能偏重于高级认知整合与情景记忆的自我相关加工。",
+    "en": null
+  },
+  "7Networks_LH_Default_pCunPCC_1": {
+    "zh": "该脑区位于左半球默认网络的后扣带皮层/楔前叶区域，主要参与自我参照加工、记忆检索和内省思维。它在心智游移和情景记忆整合中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_LH_Default_pCunPCC_2": {
+    "zh": "该脑区位于左半球默认网络中的后扣带皮层/楔前叶区域，主要参与自我参照思维、记忆整合与内省意识。它在静息态下活动较强，常与自传体记忆和情境回忆相关。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_Post_1": {
+    "zh": "该脑区位于右半球背侧注意网络后部，主要参与目标导向的注意力调控与空间注意的定向。它在需要主动聚焦于外部刺激或转移注意力时发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_Post_2": {
+    "zh": "该脑区位于右半球背侧注意网络后部，主要参与目标导向的注意力调控与视觉空间注意的定向。它在需要主动聚焦或转移注意力的任务中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_Post_3": {
+    "zh": "该脑区位于右半球背侧注意网络后部，主要参与目标导向的注意力调控与视觉空间注意的维持，可能偏重于对关键刺激的快速检测与定向注意转移。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_Post_4": {
+    "zh": "该脑区位于右半球背侧注意网络后部，主要参与空间注意的定向与目标导向性注意力调控，可能偏重于对重要外部刺激的快速识别与反应准备。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_Post_5": {
+    "zh": "该脑区位于右半球背侧注意网络后部，主要参与目标导向的注意力调控与视觉空间注意的动态调整，尤其在转移注意力和维持注意焦点方面发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_PrCv_1": {
+    "zh": "该脑区位于右半球背侧注意网络的前扣带皮层区域，主要参与目标导向的注意力调控与认知控制。它在冲突监测和注意力资源分配中发挥关键作用，尤其在需要主动聚焦或切换注意方向时活跃。",
+    "en": null
+  },
+  "7Networks_RH_DorsAttn_FEF_1": {
+    "zh": "该脑区位于右半球背侧注意网络的额眼动区（FEF），主要参与视觉注意的定向与目标导向性注意控制，尤其在主动转移注意力到外部目标时起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_SalVentAttn_TempOccPar_1": {
+    "zh": "该脑区位于右半球背外侧前额叶与顶叶交界处，属于显著性网络中的腹侧注意网络，主要参与目标导向的注意控制和外部刺激的快速定向。它在注意力切换和冲突监测中起关键作用，尤其在处理突发性或重要性高的外部信息时被激活。",
+    "en": null
+  },
+  "7Networks_RH_SalVentAttn_TempOccPar_2": {
+    "zh": "该脑区位于右半球腹侧注意网络，主要参与定向注意和外部刺激的快速捕获，尤其在视觉空间注意的调控中起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_SalVentAttn_FrOperIns_1": {
+    "zh": "该脑区位于右半球额颞叶交界处，属于背侧注意网络（SalVentAttn）的前外侧部分，主要参与目标导向的注意控制与认知控制，尤其在突显刺激的检测和注意力的快速转移中起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_SalVentAttn_Med_1": {
+    "zh": "该脑区位于右半球内侧额叶，属于显著性网络中的腹侧注意子网络，主要参与外部刺激的定向注意和冲突监控。它在注意力切换和目标导向行为中起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_SalVentAttn_Med_2": {
+    "zh": "该脑区位于右半球腹侧注意网络（SalVentAttn）的中部区域，主要参与定向注意和外部刺激的快速察觉与目标追踪。它在注意力的动态调控和干扰抑制中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Limbic_OFC_1": {
+    "zh": "该脑区位于右半球边缘系统相关的眶额皮层，主要参与情绪调节、奖赏评估与决策过程，尤其在处理与情感价值相关的信息中起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Limbic_TempPole_1": {
+    "zh": "该脑区位于右半球边缘系统与颞极交界处，主要参与情绪加工与社会认知，尤其与情绪记忆和面孔情感识别相关。作为边缘网络的一部分，它在情绪调节和内省体验中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Cont_Par_1": {
+    "zh": "该脑区位于右半球背侧注意网络（Dorsal Attention Network）的前部，主要参与目标导向的注意力调控与认知控制，尤其在空间注意的定向和任务切换中起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Cont_Par_2": {
+    "zh": "该脑区位于右半球背侧注意网络（Dorsal Attention Network）的额顶控制区域，主要参与目标导向的注意力调控与认知控制。其子区编号“Par_2”提示其可能偏重于高级执行功能中的任务切换与冲突处理。",
+    "en": null
+  },
+  "7Networks_RH_Cont_PFCl_1": {
+    "zh": "该脑区位于右半球额叶，属于控制网络（Control Network）中的前额叶皮层子区，主要参与高级认知控制，如目标导向行为、注意力调控和工作记忆。",
+    "en": null
+  },
+  "7Networks_RH_Cont_PFCl_2": {
+    "zh": "该脑区位于右半球额叶，属于控制网络（Control Network）中的前额叶皮层子区，主要参与高级认知控制，如工作记忆、任务切换和注意力调控。其具体功能可能偏向于目标导向行为的调节与冲突解决。",
+    "en": null
+  },
+  "7Networks_RH_Cont_PFCl_3": {
+    "zh": "该脑区位于右半球前额叶皮层，属于控制网络（Control Network）中的前侧前额叶区域，主要参与高级认知控制、工作记忆和任务目标的维持。其子区标记“PFCl_3”提示其可能偏重于执行功能中的冲突监控与策略调整。",
+    "en": null
+  },
+  "7Networks_RH_Cont_PFCl_4": {
+    "zh": "该脑区位于右半球额叶，属于控制网络（Control Network）中的前额叶皮层子区，主要参与高级认知控制、任务切换与注意力调控。其具体功能可能偏向于目标导向行为的调节与工作记忆的动态管理。",
+    "en": null
+  },
+  "7Networks_RH_Cont_Cing_1": {
+    "zh": "该脑区位于右半球前扣带皮层（Cont_Cing_1），属于默认网络的子区域，主要参与认知控制、冲突监测与注意力调节，尤其在执行任务时对行为调整起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Cont_PFCmp_1": {
+    "zh": "该脑区位于右半球前额叶皮层的控制网络（Cont）中，主要参与高级认知控制，如目标导向行为、注意力调控和冲突监测。其子区域 PFCmp_1 可能偏重于执行功能中的工作记忆维持与决策调控。",
+    "en": null
+  },
+  "7Networks_RH_Cont_pCun_1": {
+    "zh": "该脑区位于右半球内侧顶叶，属于默认网络中的后扣带皮层子区，主要参与自我参照加工、情景记忆检索与内省思维。",
+    "en": null
+  },
+  "7Networks_RH_Default_Par_1": {
+    "zh": "该脑区位于右半球默认网络的顶叶部分，主要参与内部注意力调控、自我参照思维和心智游移等内源性认知过程，可能在情景记忆检索与未来规划中发挥重要作用。",
+    "en": null
+  },
+  "7Networks_RH_Default_Temp_1": {
+    "zh": "该脑区位于右半球默认网络的颞叶区域，主要参与自我参照思维、记忆整合与情景回忆等内省性认知过程。它在静息态下活动较强，与思维游走、心理时间旅行等心智游移活动密切相关。",
+    "en": null
+  },
+  "7Networks_RH_Default_Temp_2": {
+    "zh": "该脑区位于右半球默认网络的颞叶部分，主要参与自我参照思维、记忆整合与情景回忆等内省性认知过程，可能在构建个人经历和心理时间旅行中起关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Default_Temp_3": {
+    "zh": "该脑区位于右半球默认网络的颞叶区域，主要参与自我参照思维、记忆整合与情境回忆等内省性认知过程，可能在构建个人经历和心理时间旅行中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Default_PFCv_1": {
+    "zh": "该脑区位于右半球默认网络的前额叶皮层腹侧区域，主要参与自我参照思维、心智游移和内在思维加工。它在内省、情景记忆检索和自我相关认知中发挥关键作用。",
+    "en": null
+  },
+  "7Networks_RH_Default_PFCv_2": {
+    "zh": "该脑区位于右半球默认网络的前额叶皮层腹侧区域，主要参与自我参照思维、心智游移和内在思维的调控。它在内省、记忆整合与社会认知等高级认知功能中发挥重要作用。",
+    "en": null
+  },
+  "7Networks_RH_Default_PFCdPFCm_1": {
+    "zh": "该脑区位于右半球默认网络的前额叶皮层（PFCdPFCm）区域，主要参与自我参照思维、心智游移和内在思维加工。作为默认网络的一部分，它在静息态下活跃，与内省、记忆整合及未来规划等高级认知功能密切相关。",
+    "en": null
+  },
+  "7Networks_RH_Default_PFCdPFCm_2": {
+    "zh": "该脑区位于右半球默认网络的前额叶皮层（PFC）区域，主要参与自我参照思维、心智游移和内在注意力调控。作为PFCdPFCm子区，可能偏重于高级认知控制与目标导向行为的整合。",
+    "en": null
+  },
+  "7Networks_RH_Default_PFCdPFCm_3": {
+    "zh": "该脑区位于右半球默认网络的前额叶皮层（PFC）区域，主要参与自我参照思维、心智游移和内在注意力调控。作为PFC的背外侧与中内侧亚区的整合部分，可能偏重于高级认知控制与目标导向思维的协调。",
+    "en": null
+  },
+  "7Networks_RH_Default_pCunPCC_1": {
+    "zh": "该脑区位于右半球默认网络的后扣带皮层-楔前叶区域，主要参与自我参照加工、情景记忆检索与内省思维。它在静息态下活动活跃，常与心智游移和自我相关认知过程密切相关。",
+    "en": null
+  },
+  "7Networks_RH_Default_pCunPCC_2": {
+    "zh": "该脑区位于右半球默认网络的后扣带皮层-楔前叶区域，主要参与自我参照加工、情景记忆检索和内省思维。它在心智游移和内在注意力调控中发挥关键作用。",
+    "en": null
+  }
+}

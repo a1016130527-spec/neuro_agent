@@ -1,4 +1,6 @@
 # app/agents/evaluator.py
+from app.atlases import get_atlas_info
+
 
 def evaluator_agent(trace_log):
     """
@@ -16,35 +18,73 @@ def evaluator_agent(trace_log):
     for step in trace_log:
         step_name = step.get('step', '').lower()
         details = str(step.get('details', ''))
+        meta = step.get('meta') or {}
+        analysis_type = (meta.get('analysis_type') or "").lower()
+        atlas_meta = meta.get('atlas') or {}
+        atlas_id = (atlas_meta.get('id') or "").lower()
         
         # --- A. 预处理检测 ---
         if any(k in step_name for k in ['preprocess', 'standardize', 'resample']):
             has_preprocessing = True
             
         # --- B. 提取/分区检测 (🔥 核心修改区) ---
-        if any(k in step_name for k in ['parcell', 'extract', 'masker']): 
+        # --- B. 分区 / 图谱检测（👉 改成看 meta，而不是关键词） ---
+        is_parcellation_step = (
+            analysis_type == "auto_atlas_annotation"
+            or bool(atlas_id)  # 只要 meta 里带了 atlas 就当成图谱步骤
+        )
+
+        if is_parcellation_step:
             has_parcellation = True
-            
-            # 🎯 策略：无论是 AAL 还是 Schaefer，都生成 Success (黄色/高亮) 卡片
-            
-            if 'aal' in details.lower(): 
+
+            atlas_info = get_atlas_info(atlas_id) if atlas_id else None
+
+            if atlas_info:
+                # 根据 atlas 的“类型”来生成卡片，而不是名字里有没有 AAL/Schaefer
+                if atlas_info.modality == "anatomical":
+                    evaluation_report.append({
+                        "target_step": step.get('step'),
+                        "type": "success",
+                        "title": f"🧠 脑图谱定义 ({atlas_info.family or atlas_info.display_name})",
+                        "message": (
+                            "检测到解剖学图谱分区步骤，已使用 "
+                            f"{atlas_info.display_name} 进行脑区划分。"
+                        ),
+                        "tech_detail": f"Type: Anatomical | ROI: {atlas_info.roi_count or 'N/A'}"
+                    })
+                elif atlas_info.modality == "functional":
+                    evaluation_report.append({
+                        "target_step": step.get('step'),
+                        "type": "success",
+                        "title": f"🧠 脑图谱定义 ({atlas_info.family or atlas_info.display_name})",
+                        "message": (
+                            "检测到功能图谱分区步骤，已使用 "
+                            f"{atlas_info.display_name} 进行功能网络划分。"
+                        ),
+                        "tech_detail": f"Type: Functional | ROI: {atlas_info.roi_count or 'N/A'}"
+                    })
+                else:
+                    # 其他类型图谱
+                    evaluation_report.append({
+                        "target_step": step.get('step'),
+                        "type": "success",
+                        "title": f"🧠 脑图谱定义 ({atlas_info.display_name})",
+                        "message": (
+                            "检测到脑图谱分区步骤，已使用 "
+                            f"{atlas_info.display_name}。"
+                        ),
+                        "tech_detail": f"Type: {atlas_info.modality} | ROI: {atlas_info.roi_count or 'N/A'}"
+                    })
+            else:
+                # 没在 registry 中定义的 atlas，给一个泛化卡片
                 evaluation_report.append({
                     "target_step": step.get('step'),
-                    "type": "success",  # 🔥 改为 success 以获得黄色/高亮样式
-                    "title": "🧠 脑图谱定义 (AAL)",
-                    "message": "检测到解剖学分析需求，已使用 AAL (Anatomical Automatic Labeling) 图谱进行脑区划分。",
-                    "tech_detail": "Type: Anatomical | ROI: 116"
+                    "type": "success",
+                    "title": "🧠 脑图谱定义",
+                    "message": "检测到基于图谱的脑区分区步骤。",
+                    "tech_detail": f"Atlas: {atlas_id or 'Unknown'}"
                 })
-                
-            elif 'schaefer' in details.lower(): 
-                # 🔥 Schaefer 高亮卡片
-                evaluation_report.append({
-                    "target_step": step.get('step'),
-                    "type": "success",  # 🔥 改为 success 以获得黄色/高亮样式
-                    "title": "🧠 脑图谱定义 (Schaefer)",
-                    "message": "检测到功能网络分析需求，已使用 Schaefer 2018 多尺度功能图谱。该图谱基于静息态功能连接梯度划分。",
-                    "tech_detail": "Type: Functional | ROI: 100-1000"
-                })
+
             
         # --- C. 网络构建检测 ---
         if any(k in step_name for k in ['matrix', 'connectome', 'correlation']):
