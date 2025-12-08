@@ -6,10 +6,12 @@ from openai import AsyncOpenAI  # <--- 必须是 AsyncOpenAI
 VLLM_API_URL = "http://localhost:8001/v1"
 VLLM_API_KEY = "EMPTY"
 # 通用大模型（非 planner 场景用的，如果你现在没用可以先留着）
-BASE_MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507"
+#BASE_MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507"
+BASE_MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507-Planner"
 
 # 专门给 planner 用的 LoRA 模型名（对应 --lora-modules 里左边的名字）
-PLANNER_MODEL_NAME = "planner-lora"
+#PLANNER_MODEL_NAME = "planner-lora"
+PLANNER_MODEL_NAME = "Qwen3-30B-A3B-Instruct-2507-Planner"
 
 # 兼容旧代码：如果有地方还引用 MODEL_NAME，就默认指向基础模型
 MODEL_NAME = BASE_MODEL_NAME

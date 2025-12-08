@@ -142,7 +142,10 @@
 <script>
     // 等待页面完全加载后再执行
     document.addEventListener('DOMContentLoaded', async () => {
-        
+        const qInput = document.getElementById('userQuery');
+        if (qInput && !qInput.value) {
+            qInput.value = '请根据这个静态脑图，计算左右海马体的侧化指数，只需要完成侧化分析部分。';
+        }
         // ================= 1. 系统信息获取 =================
         const infoEl = document.getElementById('model-info');
         try {

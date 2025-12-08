@@ -1,0 +1,2 @@
+{"id":"ex1","query":"根据这个静态脑图，计算左右海马体的侧化指数","gold_required_ops":["inspect_data","normalize_to_template","atlas_parcellation","hemisphere_lateralization_index","focus_roi_hippocampus"]}
+{"id":"ex2","query":"做一下左右海马体的侧化分析，不需要别的","gold_required_ops":["inspect_data","normalize_to_template","atlas_parcellation","hemisphere_lateralization_index","focus_roi_hippocampus"]}

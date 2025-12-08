@@ -7,7 +7,8 @@ from nilearn.connectome import ConnectivityMeasure
 import bct  # 必须安装 bctpy
 import os
 from app.config import AAL_ANNOTATIONS_ZH, SCHAEFER_100_7NET_ANNOTATIONS
-
+from scipy.stats import zscore
+from scipy.spatial.distance import pdist, squareform
 
 class NeuroToolbox:
     def __init__(self):
@@ -267,6 +268,70 @@ class NeuroToolbox:
         self._log("matrix_construction", f"Built {method} matrix. Shape: {matrix.shape}")
         return matrix
     
+    def build_static_connectivity_matrix(
+        self,
+        source_file,
+        method: str = "morphological_similarity",
+        zscore_values: bool = True,
+        **kwargs
+    ):
+        """
+        从 parcellate_and_extract 输出的 ROI JSON 构造“静态形态学相似性网络”。
+
+        节点：每个 ROI
+        边权重：基于 ROI 数值差异的相似度（自定义，但用 SciPy 做底层计算）
+        """
+        import json
+        import numpy as np
+        import os
+
+        if not source_file or not os.path.exists(source_file):
+            raise ValueError(
+                f"build_static_connectivity_matrix: ROI json not found: {source_file}"
+            )
+
+        with open(source_file, "r", encoding="utf-8") as f:
+            roi_data = json.load(f)
+
+        if "values" not in roi_data:
+            raise ValueError(
+                "build_static_connectivity_matrix: ROI JSON 中缺少 'values' 字段"
+            )
+
+        values = np.asarray(roi_data["values"], dtype=float)
+        if values.ndim > 1:
+            values = values.reshape(-1)
+
+        # z-score 交给 SciPy
+        if zscore_values:
+            v = zscore(values, ddof=1)
+        else:
+            v = values.astype(float)
+
+        # 用 SciPy 计算 pairwise 距离（这里用 L1，方便解释为“差异”）
+        # v.shape -> (n_rois,)，先reshape为 (n_rois, 1)，再用 pdist
+        dist_vec = pdist(v.reshape(-1, 1), metric="cityblock")
+        diff = squareform(dist_vec)  # (n_rois, n_rois)
+
+        max_diff = float(diff.max())
+        if max_diff == 0:
+            # 说明所有 ROI 完全一样，这种情况下网络没有判别信息
+            sim = np.zeros_like(diff)
+        else:
+            sim = 1.0 - diff / max_diff
+
+        np.fill_diagonal(sim, 0.0)
+
+        self._log(
+            "build_static_connectivity_matrix",
+            f"Built static morphometric matrix from {os.path.basename(source_file)}. "
+            f"Shape: {sim.shape}",
+            meta={"analysis_type": "static_morphometric_network"},
+            result={"shape": sim.shape},
+        )
+
+        return sim
+
     # =========================================================
     # 修复点 1: 恢复 Planner 习惯调用的函数名
     # =========================================================
