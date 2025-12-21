@@ -88,6 +88,45 @@ async def executer_agent(plan_json, file_path):
 
                 try:
                     result = func(**real_args)
+                                    
+                    if action in ("parcellate_and_extract", "auto_annotate_static_map"):
+                        if "atlas_name" in real_args and real_args["atlas_name"]:
+                            context["_atlas_name_used"] = str(real_args["atlas_name"])
+
+                    # ====== [ADD] push roi_update for frontend highlight ======
+                    try:
+                        atlas_used = context.get("_atlas_name_used", "aal")
+
+                        # 1) 侧化：根据 roi_name 找 AAL 的 L/R id
+                        if action == "calculate_lateralization":
+                            roi_name = real_args.get("roi_name")
+                            regions = toolbox.aal_find_lr_ids(roi_name) if atlas_used.lower() == "aal" else []
+                            if regions:
+                                yield {
+                                    "type": "roi_update",
+                                    "payload": {
+                                        "atlas": "aal",
+                                        "regions": regions,  # [{id,name}, {id,name}]
+                                    },
+                                }
+
+                        # 2) 自动注释：标红 top_rois
+                        if action == "auto_annotate_static_map" and isinstance(result, dict):
+                            top = result.get("top_rois") or []
+                            # 取前 10 个避免太多
+                            regions = [{"id": int(x["roi_id"]), "name": x.get("label", f"ROI_{x['roi_id']}")} for x in top[:10] if "roi_id" in x]
+                            if regions:
+                                yield {
+                                    "type": "roi_update",
+                                    "payload": {
+                                        "atlas": (result.get("atlas_used") or atlas_used or "aal").lower(),
+                                        "regions": regions,
+                                    },
+                                }
+                    except Exception as e:
+                        # 不要因为标红失败影响主流程
+                        yield {"type": "executer_log", "content": f"⚠️ roi_update skipped: {e}"}
+
                 except TypeError as e:
                     if 'source_file' in real_args:
                         print(f"⚠️ [Executer] TypeError encountered, retrying without 'source_file'. Error: {e}")
@@ -118,6 +157,35 @@ async def executer_agent(plan_json, file_path):
                     # 把不以 generate_ 开头的 action 视为“核心计算步骤”
                     if not action.startswith("generate_"):
                         last_core_output_key = save_key
+                # ===== ✅ 新增：把 ROI 标红信息发给前端（roi_update）=====
+                try:
+                    if action == "calculate_lateralization":
+                        roi_name = real_args.get("roi_name") or result.get("target_roi")
+                        if roi_name:
+                            # 用 AAL 找 L/R id
+                            l_id, r_id, l_lab, r_lab = toolbox.aal_find_lr_ids(roi_name)
+
+                            # 生成 mask 文件
+                            import os
+                            from pathlib import Path
+
+                            # output 放到 temp_data 下，文件名尽量稳定
+                            mask_name = f"{Path(file_path).stem}_{roi_name}_mask.nii.gz".replace(" ", "_")
+                            mask_path = os.path.join("temp_data", mask_name)
+
+                            toolbox.build_aal_roi_mask_nifti([l_id, r_id], mask_path)
+
+                            # 让前端用 URL 加载
+                            mask_url = f"/temp_data/{Path(mask_path).name}"
+
+                            yield {
+                                "type": "roi_update",
+                                "roi_name": roi_name,
+                                "mask_url": mask_url,
+                            }
+                except Exception as e:
+                    yield {"type": "executer_log", "content": f"⚠️ roi_update skipped: {e}"}
+
             else:
                 error_msg = f"⚠️ Action '{action}' not found in toolbox."
                 print(error_msg)

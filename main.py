@@ -53,6 +53,7 @@ app.add_middleware(
 
 # 挂载静态文件
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/temp_data", StaticFiles(directory="temp_data"), name="temp_data")
 
 # 2. 【新增】专门处理 favicon.ico 的路由
 @app.get("/favicon.ico", include_in_schema=False)

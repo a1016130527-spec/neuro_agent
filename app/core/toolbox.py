@@ -57,6 +57,65 @@ class NeuroToolbox:
 
         print(f"✅ [{step}] {msg}")
 
+    def aal_find_lr_ids(self, roi_name: str):
+        """
+        给定 roi_name（如 Hippocampus），返回 AAL 图谱里对应的左/右 ROI code。
+        返回: (left_id, right_id, left_label, right_label)
+        """
+        if not roi_name:
+            raise ValueError("aal_find_lr_ids: roi_name is empty")
+
+        name = str(roi_name).strip().lower()
+        if "海马" in name:
+            name = "hippocampus"
+
+        left = right = None
+        left_label = right_label = None
+
+        for code, label in (self.aal_code_to_label or {}).items():
+            lab = str(label)
+            low = lab.lower()
+            if name in low:
+                if low.endswith("_l") or low.endswith(" left"):
+                    left = int(code)
+                    left_label = lab
+                elif low.endswith("_r") or low.endswith(" right"):
+                    right = int(code)
+                    right_label = lab
+
+        if left is None or right is None:
+            raise ValueError(
+                f"aal_find_lr_ids: cannot find L/R for roi='{roi_name}'. "
+                f"found_left={left}, found_right={right}"
+            )
+
+        return left, right, left_label, right_label
+
+    def build_aal_roi_mask_nifti(self, roi_ids, output_path: str):
+        """
+        根据 AAL maps 生成 ROI mask（值=1，其它=0），并重采样到 mni_template 空间。
+        roi_ids: list[int]，例如 [left_id, right_id]
+        """
+        import numpy as np
+        import os
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+
+        if not roi_ids:
+            raise ValueError("build_aal_roi_mask_nifti: roi_ids is empty")
+
+        roi_ids = [int(x) for x in roi_ids]
+
+        atlas_rs = resample_to_img(self.aal_img, self.mni_template, interpolation="nearest")
+        atlas_data = np.squeeze(atlas_rs.get_fdata()).astype(int)
+
+        mask = np.isin(atlas_data, roi_ids).astype(np.float32)
+        out_img = nib.Nifti1Image(mask, atlas_rs.affine, atlas_rs.header)
+
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+        out_img.to_filename(output_path)
+        return output_path
+
 
      # ================= 0. Inspector: 数据侦探 =================
     def inspect_data(self, file_path):

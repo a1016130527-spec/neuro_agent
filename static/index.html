@@ -6,7 +6,9 @@
     <title>多智能体脑图分析系统</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Niivue UMD -->
     <script src="https://unpkg.com/@niivue/niivue/dist/niivue.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <style>
@@ -18,13 +20,13 @@
         .drop-zone-active { border-color: #3b82f6 !important; background: rgba(59, 130, 246, 0.1) !important; }
         .code-box { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
         .insight-box {
-            background: rgba(245, 158, 11, 0.1); /* Amber-500 with opacity */
+            background: rgba(245, 158, 11, 0.1);
             border-left: 3px solid #f59e0b;
             padding: 0.5rem;
             margin-top: 0.5rem;
             border-radius: 0.25rem;
             font-size: 0.7rem;
-            color: #fbbf24; /* Amber-300 */
+            color: #fbbf24;
         }
         .insight-title {
             font-weight: bold;
@@ -49,19 +51,24 @@
     <!-- 顶部 Header -->
     <header class="glass-panel m-3 p-4 flex justify-between items-center shrink-0 h-16 z-10">
         <div class="flex items-center gap-3">
-            <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-lg"><i class="fa-solid fa-brain text-white text-xl"></i></div>
-            <div><h1 class="text-xl font-bold text-white tracking-wide">多智能体脑图分析系统</h1><p id="model-info" class="text-xs text-gray-400">Powered by Loading... | Niivue Integrated</p></div>
+            <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-lg">
+                <i class="fa-solid fa-brain text-white text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold text-white tracking-wide">多智能体脑图分析系统</h1>
+                <p id="model-info" class="text-xs text-gray-400">Powered by Loading... | Niivue Integrated</p>
+            </div>
         </div>
-        <!-- 新增：时间轴触发按钮 -->
         <button id="timelineToggleBtn" class="hidden bg-slate-700 hover:bg-slate-600 text-blue-300 px-3 py-2 rounded border border-slate-600 transition text-xs font-bold gap-2 items-center">
             <i class="fa-solid fa-list-ul"></i> 查看详细追踪
         </button>
     </header>
 
-    <!-- 主布局 (保持你原有的结构不变) -->
+    <!-- 主布局 -->
     <div class="flex flex-1 gap-3 px-3 pb-3 overflow-hidden z-0">
         <!-- 左侧控制区 -->
         <div class="w-4/12 flex flex-col gap-3 h-full min-h-0">
+            <!-- 上传 + 示例按钮 -->
             <div class="glass-panel p-4 shrink-0">
                 <div id="dropZone" class="relative border-2 border-dashed border-slate-600 rounded-xl h-24 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-blue-500 hover:bg-slate-800/50 group">
                     <i class="fa-solid fa-cloud-arrow-up text-2xl text-slate-500 mb-1 group-hover:text-blue-400 transition-colors"></i>
@@ -72,67 +79,100 @@
                     <p id="fileName" class="text-xs font-bold text-white truncate flex-1">filename.nii.gz</p>
                     <i class="fa-solid fa-check-circle text-green-500 text-sm"></i>
                 </div>
-            </div>
 
-            <div class="glass-panel flex-1 p-0 overflow-hidden relative flex flex-col">
-                <div class="w-full h-full relative bg-black">
-                    <canvas id="gl" class="w-full h-full block"></canvas>
-                    <div id="canvas-placeholder" class="absolute inset-0 flex items-center justify-center text-gray-600 text-xs flex-col gap-2 pointer-events-none"><span>等待图像加载...</span></div>
+                <!-- 示例脑图按钮（新的，不影响原有逻辑） -->
+                <div class="mt-3 flex gap-2 text-xs items-center">
+                    <button id="demoBtn"
+                            class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 text-blue-200 flex items-center gap-2">
+                        <i class="fa-solid fa-image"></i>
+                        使用示例脑图
+                    </button>
+                    <span class="text-[11px] text-slate-400">
+                        无本地文件时，可用 MNI152 先验证可视化效果
+                    </span>
                 </div>
             </div>
 
+            <!-- Niivue 画布 -->
+            <div class="glass-panel flex-1 p-0 overflow-hidden relative flex flex-col">
+                <div class="w-full h-full relative bg-black">
+                    <canvas id="gl" class="w-full h-full block"></canvas>
+                    <div id="canvas-placeholder" class="absolute inset-0 flex items-center justify-center text-gray-600 text-xs flex-col gap-2 pointer-events-none">
+                        <span>等待图像加载...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 指令 + 执行按钮 -->
             <div class="glass-panel p-4 shrink-0 flex flex-col gap-2">
-                <textarea id="userQuery" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-3 text-xs text-gray-200 focus:outline-none focus:border-blue-500 h-20 resize-none" placeholder="请根据这个静态脑图，计算左右海马体的侧化指数，只需要完成侧化分析部分。"></textarea>
-                <button id="startBtn" class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg"><i class="fa-solid fa-rocket"></i> 执行分析</button>
+                <textarea id="userQuery"
+                          class="w-full bg-slate-900/80 border border-slate-700 rounded-lg p-3 text-xs text-gray-200 focus:outline-none focus:border-blue-500 h-20 resize-none"
+                          placeholder="请根据这个静态脑图，计算左右海马体的侧化指数。"></textarea>
+                <button id="startBtn"
+                        class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg">
+                    <i class="fa-solid fa-rocket"></i> 执行分析
+                </button>
             </div>
         </div>
 
-        <!-- 右侧显示区 (保留原有的 Planner 和 Executer 输出框) -->
+        <!-- 右侧显示区 -->
         <div class="w-8/12 flex flex-col gap-3 h-full min-h-0">
             <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0">
-                <h3 class="text-purple-400 font-bold text-sm mb-2"><i class="fa-solid fa-sitemap mr-2"></i>Planner Output</h3>
-                <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto"><pre id="planner-output" class="code-box text-yellow-400/90">Ready.</pre></div>
+                <h3 class="text-purple-400 font-bold text-sm mb-2">
+                    <i class="fa-solid fa-sitemap mr-2"></i>Planner Output
+                </h3>
+                <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto">
+                    <pre id="planner-output" class="code-box text-yellow-400/90">Ready.</pre>
+                </div>
             </div>
             <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0">
-                <h3 class="text-blue-400 font-bold text-sm mb-2"><i class="fa-solid fa-terminal mr-2"></i>Executer Logs</h3>
-                <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto"><pre id="executer-output" class="code-box text-blue-300/90">Idle.</pre></div>
+                <h3 class="text-blue-400 font-bold text-sm mb-2">
+                    <i class="fa-solid fa-terminal mr-2"></i>Executer Logs
+                </h3>
+                <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto">
+                    <pre id="executer-output" class="code-box text-blue-300/90">Idle.</pre>
+                </div>
             </div>
             <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0 border-l-4 border-green-500">
-                <h3 class="text-green-400 font-bold text-sm mb-2"><i class="fa-solid fa-chart-bar mr-2"></i>Results</h3>
+                <h3 class="text-green-400 font-bold text-sm mb-2">
+                    <i class="fa-solid fa-chart-bar mr-2"></i>Results
+                </h3>
                 <div class="flex-1 bg-slate-950 rounded p-2 relative flex items-center justify-center overflow-hidden">
                     <canvas id="chartCanvas" class="max-h-full max-w-full"></canvas>
-                    <div id="textResult" class="absolute inset-0 p-4 overflow-auto text-xs text-green-400 font-mono hidden bg-black/80"></div>
+                    <div id="textResult"
+                         class="absolute inset-0 p-4 overflow-auto text-xs text-green-400 font-mono hidden bg-black/80"></div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- ================= 修正版：时间轴抽屉 (Drawer) ================= -->
-    <!-- 1. 遮罩层 (保持不变) -->
+    <!-- 时间轴抽屉 -->
     <div id="drawerOverlay" class="fixed inset-0 bg-black/50 hidden z-40 backdrop-blur-sm transition-opacity"></div>
     
-    <!-- 2. 侧边触发条 (The Strip/Handle) - 平时就显示这个小条 -->
-    <button id="drawerHandle" class="fixed right-0 top-1/2 -translate-y-1/2 bg-slate-800 hover:bg-blue-600 text-gray-400 hover:text-white w-8 h-32 rounded-l-xl border-l border-t border-b border-slate-600 shadow-lg z-[100] flex items-center justify-center transition-all duration-300 group cursor-pointer translate-x-full">
+    <button id="drawerHandle"
+            class="fixed right-0 top-1/2 -translate-y-1/2 bg-slate-800 hover:bg-blue-600 text-gray-400 hover:text-white w-8 h-32 rounded-l-xl border-l border-t border-b border-slate-600 shadow-lg z-[100] flex items-center justify-center transition-all duration-300 group cursor-pointer translate-x-full">
         <div class="flex flex-col items-center gap-4">
             <i class="fa-solid fa-chevron-left text-xs group-hover:animate-pulse"></i>
-            <!-- 使用 writing-mode 让中文竖排，text-orientation: upright 让字正过来 -->
-                <span class="text-xs font-bold tracking-widest text-blue-300" style="writing-mode: vertical-rl; text-orientation: upright;">
-                    展示运行时间线
-                </span>
+            <span class="text-xs font-bold tracking-widest text-blue-300"
+                  style="writing-mode: vertical-rl; text-orientation: upright;">
+                展示运行时间线
+            </span>
         </div>
     </button>
 
-    <!-- 3. 抽屉本体 - 关键修改：默认加上 translate-x-full 让它飞到屏幕外 -->
-    <div id="timelineDrawer" class="fixed top-0 right-0 h-full w-96 bg-slate-900 border-l border-slate-700 shadow-2xl transform transition-transform duration-300 translate-x-full z-50 flex flex-col">
+    <div id="timelineDrawer"
+         class="fixed top-0 right-0 h-full w-96 bg-slate-900 border-l border-slate-700 shadow-2xl transform transition-transform duration-300 translate-x-full z-50 flex flex-col">
         <div class="p-4 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
-            <h3 class="text-white font-bold"><i class="fa-solid fa-timeline mr-2 text-blue-400"></i>执行时间轴</h3>
-            <button id="closeDrawerBtn" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            <h3 class="text-white font-bold">
+                <i class="fa-solid fa-timeline mr-2 text-blue-400"></i>执行时间轴
+            </h3>
+            <button id="closeDrawerBtn" class="text-gray-400 hover:text-white">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
         </div>
         
         <div class="flex-1 overflow-y-auto p-4 relative">
-            <!-- 垂直连线 -->
             <div class="absolute left-8 top-4 bottom-4 w-0.5 bg-slate-700/50"></div>
-            <!-- 时间轴容器 -->
             <div id="timelineContent" class="flex flex-col gap-6">
                 <p class="text-gray-500 text-center text-xs mt-10">暂无执行数据</p>
             </div>
@@ -140,390 +180,743 @@
     </div>
 
 <script>
-    // 等待页面完全加载后再执行
-    document.addEventListener('DOMContentLoaded', async () => {
-        const qInput = document.getElementById('userQuery');
-        if (qInput && !qInput.value) {
-            qInput.value = '请根据这个静态脑图，计算左右海马体的侧化指数，只需要完成侧化分析部分。';
+document.addEventListener('DOMContentLoaded', async () => {
+  // ===== 默认 query =====
+  const qInput = document.getElementById('userQuery');
+  if (qInput && !qInput.value) {
+    qInput.value = '请根据这个静态脑图，计算左右海马体的侧化指数。';
+  }
+
+  // ===== 系统信息 =====
+  const infoEl = document.getElementById('model-info');
+  try {
+    const infoResp = await fetch('/info');
+    if (infoResp.ok) {
+      const infoData = await infoResp.json();
+      const modelName = infoData.model_name || 'Unknown Model';
+      if (infoEl) {
+        infoEl.innerHTML = `Powered by <span class="text-blue-400 font-bold">${modelName}</span> | Niivue Integrated`;
+      }
+    }
+  } catch (e) {
+    console.warn('Info fetch failed', e);
+  }
+
+  // ===== Niivue 初始化 =====
+  const nv = new niivue.Niivue({
+    backColor: [0, 0, 0, 1],
+    show3Dcrosshair: true
+  });
+  nv.attachTo('gl');
+
+  // 多平面视图
+  if (nv.setSliceType && nv.sliceTypeMultiplanar !== undefined) {
+    nv.setSliceType(nv.sliceTypeMultiplanar);
+  }
+
+  // ===== 状态 & DOM =====
+  let selectedFile = null;
+  let myChart = null;
+  let plannerBuffer = '';
+
+  const dropZone          = document.getElementById('dropZone');
+  const fileInput         = document.getElementById('fileInput');
+  const demoBtn           = document.getElementById('demoBtn');
+  const fileNameEl        = document.getElementById('fileName');
+  const fileInfoPanel     = document.getElementById('fileInfoPanel');
+  const canvasPlaceholder = document.getElementById('canvas-placeholder');
+  const startBtn          = document.getElementById('startBtn');
+  const plannerOutputEl   = document.getElementById('planner-output');
+  const executerOutputEl  = document.getElementById('executer-output');
+  const textResultEl      = document.getElementById('textResult');
+
+  const timelineDrawer  = document.getElementById('timelineDrawer');
+  const drawerOverlay   = document.getElementById('drawerOverlay');
+  const closeDrawerBtn  = document.getElementById('closeDrawerBtn');
+  const drawerHandle    = document.getElementById('drawerHandle');
+  const timelineContent = document.getElementById('timelineContent');
+
+  // ===== 日志 =====
+  function appendExecLog(text) {
+    if (!executerOutputEl) return;
+    executerOutputEl.innerText = (executerOutputEl.innerText + '\n\n' + text).trim();
+    executerOutputEl.parentElement.scrollTop = executerOutputEl.parentElement.scrollHeight;
+  }
+
+  nv.onError = (err) => {
+    appendExecLog(`Niivue error: ${err && err.message ? err.message : String(err)}`);
+  };
+
+  // ===== 抽屉 =====
+  function openDrawer() {
+    timelineDrawer.classList.remove('translate-x-full');
+    timelineDrawer.classList.add('translate-x-0');
+    drawerOverlay.classList.remove('hidden');
+    if (drawerHandle) drawerHandle.classList.add('translate-x-full');
+  }
+  function closeDrawer() {
+    timelineDrawer.classList.remove('translate-x-0');
+    timelineDrawer.classList.add('translate-x-full');
+    drawerOverlay.classList.add('hidden');
+    if (drawerHandle) drawerHandle.classList.remove('translate-x-full');
+  }
+  if (drawerHandle) drawerHandle.onclick = openDrawer;
+  if (closeDrawerBtn) closeDrawerBtn.onclick = closeDrawer;
+  if (drawerOverlay) drawerOverlay.onclick = closeDrawer;
+
+  // ===== 上传/拖拽 =====
+  fileInput.addEventListener('change', (e) => handleFileSelect(e.target.files));
+
+  if (dropZone) {
+    dropZone.addEventListener('click', () => {
+      // 关键：允许重复选择同一个文件也触发 change
+      fileInput.value = '';
+      fileInput.click();
+    });
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drop-zone-active');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('drop-zone-active');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drop-zone-active');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleFileSelect(e.dataTransfer.files);
+      }
+    });
+  }
+
+  // ============================================================
+  // 关键：模板(MNI) + overlay 的稳定加载（不使用 blob:url + loadVolumes）
+  // ============================================================
+
+  const MNI_URL  = 'https://niivue.github.io/niivue-demo-images/mni152.nii.gz';
+  const MNI_NAME = 'mni152.nii.gz';
+
+  function getNVImageClass() {
+    // UMD 下通常是 niivue.NVImage
+    return (niivue && niivue.NVImage) ? niivue.NVImage : (window.NVImage || null);
+  }
+
+  async function ensureTemplateLoaded() {
+    appendExecLog('加载模板底图：MNI152 ...');
+    // 用 loadVolumes/reset 的方式清掉旧 overlay，保证每次上传都是“模板 + 新 overlay”
+    await nv.loadVolumes([{ url: MNI_URL, name: MNI_NAME }]);
+    canvasPlaceholder.style.display = 'none';
+    appendExecLog('✅ 模板底图加载完成');
+  }
+
+  function isGzFileName(name) {
+    return /\.gz$/i.test(name || '');
+  }
+
+  async function readFileToArrayBuffer(file) {
+    return await file.arrayBuffer();
+  }
+
+  function gunzipIfNeeded(arrayBuffer, fileName) {
+    if (!isGzFileName(fileName)) return arrayBuffer;
+    if (typeof pako === 'undefined' || !pako.ungzip) {
+      throw new Error('pako 未加载：无法解压 .nii.gz');
+    }
+    const u8 = pako.ungzip(new Uint8Array(arrayBuffer));
+    return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+  }
+
+  // 仅用于“前端预览兜底”：修补 NIfTI-1 头，把 4D 取第0卷变 3D，重写 magic/vox_offset/bitpix/datatype
+  function rebuildClean3DNifti(niiBuf, logFn) {
+    if (niiBuf.byteLength < 348) throw new Error('Buffer too small for NIfTI-1');
+
+    const dv = new DataView(niiBuf);
+    const hdrLE = dv.getInt32(0, true);
+    const hdrBE = dv.getInt32(0, false);
+
+    let le = true;
+    if (hdrLE === 348) le = true;
+    else if (hdrBE === 348) le = false;
+    else throw new Error('Not NIfTI-1 (sizeof_hdr != 348)');
+
+    let dim0 = dv.getInt16(40, le);
+    let dim1 = dv.getInt16(42, le);
+    let dim2 = dv.getInt16(44, le);
+    let dim3 = dv.getInt16(46, le);
+    let dim4 = dv.getInt16(48, le);
+
+    if (dim1 <= 0 || dim2 <= 0) throw new Error(`Bad dims: ${dim1}x${dim2}`);
+    if (dim3 <= 0) dim3 = 1;
+    if (dim4 <= 0) dim4 = 1;
+    if (dim0 < 2) dim0 = 2;
+
+    const voxOffsetF = dv.getFloat32(108, le);
+    const voxOffsetRaw = Math.floor(voxOffsetF);
+
+    const datatype = dv.getInt16(70, le);
+    const bitpix   = dv.getInt16(72, le);
+
+    const totalVox4D = dim1 * dim2 * dim3 * dim4;
+    const totalVox3D = dim1 * dim2 * dim3;
+
+    const bufLen = niiBuf.byteLength;
+
+    // bytesPerVoxel 推断：优先用 bitpix/8（如果正常），否则用数据长度反推
+    let bytesPerVoxel = (bitpix % 8 === 0) ? (bitpix / 8) : 0;
+    if (![1,2,4,8].includes(bytesPerVoxel)) bytesPerVoxel = 0;
+
+    const candidateOffsets = Array.from(new Set([voxOffsetRaw, 352, 348, 512, 360, 368, 376, 384]))
+      .filter(off => Number.isFinite(off) && off >= 348 && off < bufLen);
+
+    function inferBytesFromAvail(availBytes) {
+      const allowed = [1,2,4,8];
+      const r = availBytes / totalVox4D;
+      let best = 4, bestErr = Infinity;
+      for (const b of allowed) {
+        const err = Math.abs(r - b);
+        if (err < bestErr) { bestErr = err; best = b; }
+      }
+      return best;
+    }
+
+    let chosen = null;
+    for (const off of candidateOffsets) {
+      const avail = bufLen - off;
+      const b = bytesPerVoxel || inferBytesFromAvail(avail);
+      const need4d = totalVox4D * b;
+      const need3d = totalVox3D * b;
+      if (avail < need3d) continue;
+
+      const score =
+        (avail >= need4d ? 10000 : 0) +
+        (Math.abs(off - 352) < 16 ? 500 : 0) +
+        (b === 4 ? 100 : 0);
+
+      if (!chosen || score > chosen.score) chosen = { off, b, score };
+    }
+    if (!chosen) throw new Error('Cannot locate voxel data region');
+
+    const srcOffset = chosen.off;
+    const bpp = chosen.b;
+
+    const volBytes = totalVox3D * bpp;
+    const outOffset = 352;
+    const outLen = outOffset + volBytes;
+
+    const out = new Uint8Array(outLen);
+    const src = new Uint8Array(niiBuf);
+
+    out.set(src.slice(0, 348), 0);
+    out.set(src.slice(srcOffset, srcOffset + volBytes), outOffset);
+
+    const dv2 = new DataView(out.buffer);
+
+    dv2.setUint8(344, 'n'.charCodeAt(0));
+    dv2.setUint8(345, '+'.charCodeAt(0));
+    dv2.setUint8(346, '1'.charCodeAt(0));
+    dv2.setUint8(347, 0);
+
+    dv2.setFloat32(108, outOffset, le);
+
+    dv2.setInt16(40, 3, le);
+    dv2.setInt16(42, dim1, le);
+    dv2.setInt16(44, dim2, le);
+    dv2.setInt16(46, dim3, le);
+    dv2.setInt16(48, 1, le);
+
+    let outDatatype = 16, outBitpix = 32;
+    if (bpp === 1) { outDatatype = 2;  outBitpix = 8;  }
+    if (bpp === 2) { outDatatype = 4;  outBitpix = 16; }
+    if (bpp === 4) { outDatatype = 16; outBitpix = 32; }
+    if (bpp === 8) { outDatatype = 64; outBitpix = 64; }
+
+    dv2.setInt16(70, outDatatype, le);
+    dv2.setInt16(72, outBitpix, le);
+
+    logFn?.(
+      `🧩 预览修补：dim=${dim0} (${dim1}x${dim2}x${dim3}x${dim4}), ` +
+      `hdr(datatype=${datatype}, bitpix=${bitpix}) -> bpp=${bpp}, srcOffset=${srcOffset}, ` +
+      `out(datatype=${outDatatype}, bitpix=${outBitpix})`
+    );
+
+    return out.buffer;
+  }
+
+  async function addOverlayVolumeFromFile(file, logFn) {
+    const NVImage = getNVImageClass();
+    const applyStyleOnImage = (img) => {
+      try { img.opacity = 0.6; } catch {}
+      try { img.colormap = 'inferno'; } catch {}
+    };
+
+    const addVolumeMaybeAsync = async (img) => {
+      const r = nv.addVolume(img);
+      if (r && typeof r.then === 'function') await r;
+      await new Promise(requestAnimationFrame);
+      const idx = (nv.volumes && nv.volumes.length) ? (nv.volumes.length - 1) : 1;
+      return idx;
+    };
+
+    if (NVImage && NVImage.loadFromFile) {
+      try {
+        const overlayImg = await NVImage.loadFromFile({ file });
+        applyStyleOnImage(overlayImg);
+        const idx = await addVolumeMaybeAsync(overlayImg);
+        return { overlayIndex: idx, mode: 'NVImage.loadFromFile' };
+      } catch (e) {
+        logFn?.(`⚠️ overlay 直接解析失败：${e && e.message ? e.message : e}`);
+      }
+
+      try {
+        logFn?.('🧪 尝试预览兜底：解压/修补 NIfTI 头（仅影响前端显示）...');
+        const rawBuf  = await readFileToArrayBuffer(file);
+        const niiBuf  = gunzipIfNeeded(rawBuf, file.name);
+        const fixedBuf = rebuildClean3DNifti(niiBuf, logFn);
+
+        const fixedName = (file.name || 'overlay.nii.gz')
+          .replace(/\.gz$/i, '')
+          .replace(/(\.nii)?$/i, '.fixed.nii');
+
+        const fixedFile = new File([fixedBuf], fixedName, { type: 'application/octet-stream' });
+
+        const overlayImg2 = await NVImage.loadFromFile({ file: fixedFile });
+        applyStyleOnImage(overlayImg2);
+        const idx2 = await addVolumeMaybeAsync(overlayImg2);
+        return { overlayIndex: idx2, mode: 'NVImage.loadFromFile(fixed)' };
+      } catch (e2) {
+        logFn?.(`⚠️ 预览兜底也失败：${e2 && e2.message ? e2.message : e2}`);
+      }
+    }
+
+    logFn?.('⚠️ 退回 nv.loadFromFile（将覆盖模板）');
+    await nv.loadFromFile(file);
+    return { overlayIndex: 0, mode: 'nv.loadFromFile(last resort)' };
+  }
+
+  async function loadTemplatePlusOverlay(file) {
+    await ensureTemplateLoaded();
+
+    appendExecLog(`加载 overlay：${file.name} ...`);
+    const { overlayIndex, mode } = await addOverlayVolumeFromFile(file, appendExecLog);
+
+    try {
+      if (overlayIndex > 0 && nv.volumes && nv.volumes[overlayIndex]) {
+        nv.volumes[overlayIndex].opacity  = 0.6;
+        nv.volumes[overlayIndex].colormap = 'inferno';
+        nv.autoCalMinMax?.(overlayIndex);
+      }
+    } catch (e) {
+      appendExecLog(`⚠️ overlay 样式兜底设置失败（已忽略）：${e && e.message ? e.message : e}`);
+    }
+
+    try { nv.updateGLVolume?.(); } catch {}
+    try { nv.drawScene?.(); } catch {}
+
+    appendExecLog(`✅ 模板 + overlay 加载完成（mode=${mode}）`);
+  }
+
+  // ============================================================
+  // ✅ 新增：ROI 标红 overlay + tooltip（不影响原功能）
+  // ============================================================
+
+  let roiMaskVolIndex = null;
+  let roiMaskName = null;
+  let lastMouseX = 0, lastMouseY = 0;
+
+  const glCanvas = document.getElementById('gl');
+
+  // tooltip
+  const roiTip = document.createElement('div');
+  roiTip.style.position = 'fixed';
+  roiTip.style.zIndex = '9999';
+  roiTip.style.padding = '6px 10px';
+  roiTip.style.borderRadius = '8px';
+  roiTip.style.background = 'rgba(0,0,0,0.78)';
+  roiTip.style.color = '#fff';
+  roiTip.style.fontSize = '12px';
+  roiTip.style.pointerEvents = 'none';
+  roiTip.style.display = 'none';
+  document.body.appendChild(roiTip);
+
+  function showRoiTip(text) {
+    roiTip.textContent = text;
+    roiTip.style.left = (lastMouseX + 12) + 'px';
+    roiTip.style.top  = (lastMouseY + 12) + 'px';
+    roiTip.style.display = 'block';
+  }
+  function hideRoiTip() {
+    roiTip.style.display = 'none';
+  }
+
+  if (glCanvas) {
+    glCanvas.addEventListener('mousemove', (e) => {
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      if (roiTip.style.display !== 'none') {
+        roiTip.style.left = (lastMouseX + 12) + 'px';
+        roiTip.style.top  = (lastMouseY + 12) + 'px';
+      }
+    });
+    glCanvas.addEventListener('mouseleave', () => hideRoiTip());
+  }
+
+  function clearRoiMaskOverlay() {
+    hideRoiTip();
+    roiMaskName = null;
+    if (roiMaskVolIndex != null) {
+      try {
+        if (nv.volumes && nv.volumes[roiMaskVolIndex]) {
+          nv.volumes[roiMaskVolIndex].opacity = 0.0;
         }
-        // ================= 1. 系统信息获取 =================
-        const infoEl = document.getElementById('model-info');
-        try {
-            const infoResp = await fetch('/info');
-            if (infoResp.ok) {
-                const infoData = await infoResp.json();
-                const modelName = infoData.model_name || 'Unknown Model';
-                if (infoEl) infoEl.innerHTML = `Powered by <span class="text-blue-400 font-bold">${modelName}</span> | Niivue Integrated`;
-            }
-        } catch (e) {
-            console.warn("Info fetch failed", e);
+        if (typeof nv.removeVolume === 'function') {
+          nv.removeVolume(roiMaskVolIndex);
         }
+      } catch {}
+    }
+    roiMaskVolIndex = null;
+    // 不改 nv.onLocationChange（避免影响你原本可能加的行为），这里只隐藏 tooltip 即可
+  }
 
-        // ================= 2. Niivue 初始化 =================
-        const nv = new niivue.Niivue({backColor:[0,0,0,1], show3Dcrosshair:true});
-        nv.attachTo('gl');
+  async function loadNvImageFromUrlAsFile(url, nameForFile) {
+    const NVImage = getNVImageClass();
+    if (!NVImage || !NVImage.loadFromFile) {
+      throw new Error('NVImage.loadFromFile 不可用，无法加载 ROI mask');
+    }
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`ROI mask fetch failed: ${resp.status}`);
+    const blob = await resp.blob();
+    const f = new File([blob], nameForFile || 'roi_mask.nii.gz', { type: 'application/octet-stream' });
+    return await NVImage.loadFromFile({ file: f });
+  }
 
-        // ================= 3. 变量声明 =================
-        let selectedFile = null;
-        let myChart = null;
-        
-        // DOM 元素
-        const dropZone = document.getElementById('dropZone'); // 🔥 补回丢失的 dropZone
-        const fileInput = document.getElementById('fileInput');
-        const fileNameEl = document.getElementById('fileName');
-        const fileInfoPanel = document.getElementById('fileInfoPanel');
-        const canvasPlaceholder = document.getElementById('canvas-placeholder');
-        const startBtn = document.getElementById('startBtn');
-        const plannerOutputEl = document.getElementById('planner-output');
-        const executerOutputEl = document.getElementById('executer-output');
-        const textResultEl = document.getElementById('textResult');
-        
-        // 抽屉相关元素
-        const timelineDrawer = document.getElementById('timelineDrawer');
-        const drawerOverlay = document.getElementById('drawerOverlay');
-        const closeDrawerBtn = document.getElementById('closeDrawerBtn');
-        const drawerHandle = document.getElementById('drawerHandle');
-        const timelineContent = document.getElementById('timelineContent');
+  async function applyRoiMaskOverlay(maskUrl, roiName) {
+    if (!maskUrl) return;
 
-        // ================= 4. 抽屉逻辑 =================
-        function openDrawer() {
-            timelineDrawer.classList.remove('translate-x-full');
-            timelineDrawer.classList.add('translate-x-0');
-            drawerOverlay.classList.remove('hidden');
-            if(drawerHandle) drawerHandle.classList.add('translate-x-full'); 
+    // maskUrl 可能是 "/temp_data/xxx.nii.gz"
+    const fullUrl = maskUrl.startsWith('http')
+      ? maskUrl
+      : (window.location.origin + maskUrl);
+
+    // 没有模板的话先补一下（不影响已有 overlay：如果已加载过，这一步通常不会走）
+    if (!nv.volumes || nv.volumes.length === 0) {
+      await ensureTemplateLoaded();
+      if (selectedFile) {
+        await loadTemplatePlusOverlay(selectedFile);
+      }
+    }
+
+    // 替换旧的 ROI mask
+    clearRoiMaskOverlay();
+
+    appendExecLog(`🎯 标红 ROI：${roiName || 'ROI'} ...`);
+    const maskImg = await loadNvImageFromUrlAsFile(fullUrl, `${roiName || 'ROI'}_mask.nii.gz`);
+
+    // 设样式（尽量不依赖某个版本的单一字段）
+    try { maskImg.opacity = 0.85; } catch {}
+    try { maskImg.colormap = 'hot'; } catch {}
+    try { maskImg.colorMap = 'hot'; } catch {}
+    try { maskImg.cal_min = 0.5; maskImg.cal_max = 1.0; } catch {}
+
+    const addVolumeMaybeAsync = async (img) => {
+      const r = nv.addVolume(img);
+      if (r && typeof r.then === 'function') await r;
+      await new Promise(requestAnimationFrame);
+      return (nv.volumes && nv.volumes.length) ? (nv.volumes.length - 1) : null;
+    };
+
+    roiMaskVolIndex = await addVolumeMaybeAsync(maskImg);
+    roiMaskName = roiName || 'ROI';
+
+    // tooltip：只要当前点在 mask 上就显示名称
+    // 注意：onLocationChange 在不同版本可能触发时机不同，但不会影响你其它功能
+    const oldOnLoc = nv.onLocationChange;
+    nv.onLocationChange = (data) => {
+      try {
+        const v = data?.values?.[roiMaskVolIndex] ?? 0;
+        if (v > 0.5 && roiMaskName) showRoiTip(roiMaskName);
+        else hideRoiTip();
+      } catch {
+        hideRoiTip();
+      }
+      // ✅ 保持兼容：如果你未来在别处也设置过 onLocationChange，这里不吞掉
+      if (typeof oldOnLoc === 'function') {
+        try { oldOnLoc(data); } catch {}
+      }
+    };
+
+    try { nv.updateGLVolume?.(); } catch {}
+    try { nv.drawScene?.(); } catch {}
+
+    appendExecLog(`✅ ROI 标红完成：${roiMaskName}`);
+  }
+
+  // ===== 上传处理（唯一的 handleFileSelect，不要再嵌套定义）=====
+  async function handleFileSelect(files) {
+    if (!files || !files.length) return;
+
+    clearRoiMaskOverlay(); // ✅ 新增：换文件时清掉旧标红
+
+    const raw = files[0];
+    const safeName = (raw.name || 'upload.nii').split('\\').pop().split('/').pop();
+    selectedFile = raw;
+
+    fileNameEl.textContent = safeName;
+    fileInfoPanel.classList.remove('hidden');
+    fileInfoPanel.classList.add('flex');
+
+    try {
+      appendExecLog(`尝试加载上传脑图：${safeName}`);
+      canvasPlaceholder.style.display = 'flex';
+
+      await loadTemplatePlusOverlay(selectedFile);
+
+      canvasPlaceholder.style.display = 'none';
+    } catch (e) {
+      console.error(e);
+      canvasPlaceholder.style.display = 'flex';
+      appendExecLog(`❌ Niivue 加载失败（上传文件）：${e && e.message ? e.message : e}`);
+    }
+  }
+
+  // ===== 示例脑图按钮：只加载模板（并允许之后再选同一个本地文件）=====
+  if (demoBtn) {
+    demoBtn.addEventListener('click', async () => {
+      clearRoiMaskOverlay(); // ✅ 新增：demo 时清掉旧标红
+      fileInput.value = '';
+      appendExecLog('尝试加载示例脑图（MNI152）...');
+      try {
+        selectedFile = null;
+        fileInfoPanel.classList.add('hidden');
+        fileInfoPanel.classList.remove('flex');
+
+        await ensureTemplateLoaded();
+      } catch (e) {
+        console.error(e);
+        appendExecLog(`❌ 无法加载示例脑图：${e && e.message ? e.message : e}`);
+      }
+    });
+  }
+
+  // ================= 开始分析（SSE） =================
+  startBtn.addEventListener('click', async () => {
+    if (!selectedFile) {
+      const ok = confirm('当前未选择本地脑图文件，是否继续使用【示例脑图】进行分析？');
+      if (!ok) return;
+    }
+
+    startBtn.disabled = true;
+    startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 分析中...';
+
+    if (myChart) { myChart.destroy(); myChart = null; }
+    textResultEl.classList.add('hidden');
+
+    plannerOutputEl.innerText = '';
+    executerOutputEl.innerText = '';
+    plannerBuffer = '';
+
+    // ✅ 不主动 clearRoiMaskOverlay：因为这次分析可能要重新标红（收到 roi_update 会自动替换）
+
+    if (!timelineDrawer.classList.contains('translate-x-full')) closeDrawer();
+    if (drawerHandle) drawerHandle.classList.add('translate-x-full');
+
+    const formData = new FormData();
+    formData.append('query', document.getElementById('userQuery').value || '');
+    if (selectedFile) formData.append('file', selectedFile, selectedFile.name);
+
+    plannerOutputEl.innerHTML = '<span class="text-gray-500 animate-pulse">Waiting for planner...</span>';
+
+    try {
+      const response = await fetch('/analyze', { method: 'POST', body: formData });
+      if (!response.ok) throw new Error(`Server error: ${response.status}`);
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split('\n\n');
+        buffer = chunks.pop();
+
+        for (const chunk of chunks) {
+          if (!chunk.startsWith('data: ')) continue;
+          const jsonStr = chunk.slice(6);
+          if (jsonStr.trim() === '[DONE]') break;
+
+          try {
+            const msg = JSON.parse(jsonStr);
+            handleStreamMessage(msg);
+          } catch (e) {
+            console.warn('Parse error', e);
+          }
         }
+      }
+    } catch (err) {
+      console.error(err);
+      appendExecLog(`Client Error: ${err.message}`);
+    } finally {
+      startBtn.disabled = false;
+      startBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> 执行分析';
+    }
+  });
 
-        function closeDrawer() {
-            timelineDrawer.classList.remove('translate-x-0');
-            timelineDrawer.classList.add('translate-x-full');
-            drawerOverlay.classList.add('hidden');
-            if(drawerHandle) drawerHandle.classList.remove('translate-x-full');
+  // ================= SSE 消息处理 =================
+  function handleStreamMessage(msg) {
+    if (msg.type === 'planner_chunk') {
+      plannerBuffer += msg.content;
+      const pipelineIndex = plannerBuffer.indexOf('"pipeline"');
+
+      if (pipelineIndex === -1) {
+        plannerOutputEl.innerHTML = `
+          <div class="flex items-center gap-2 text-gray-400 italic">
+            <i class="fa-solid fa-brain fa-bounce text-xs"></i>
+            <span>正在分析用户意图与图谱策略...</span>
+          </div>`;
+      } else {
+        const displayContent = '{\n  ' + plannerBuffer.substring(pipelineIndex);
+        plannerOutputEl.innerText = displayContent;
+      }
+      plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
+    }
+    else if (msg.type === 'planner_finish') {
+      try {
+        const fullJson = JSON.parse(plannerBuffer);
+        const cleanOutput = { pipeline: fullJson.pipeline };
+        plannerOutputEl.innerText = JSON.stringify(cleanOutput, null, 2);
+        plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated.</span>';
+      } catch (e) {
+        console.warn('JSON Parse warning', e);
+        plannerOutputEl.innerText += '\n\n✅ Plan Generated (Raw).';
+      }
+    }
+    else if (msg.type === 'executer_log') {
+      appendExecLog(msg.content);
+    }
+    else if (msg.type === 'error') {
+      appendExecLog(`❌ Error: ${msg.message}`);
+    }
+    else if (msg.type === 'executer_finish') {
+      const results = msg.final_results || {};
+      const trace = msg.structured_trace || [];
+      if (trace.length > 0) {
+        renderTimeline(trace);
+        if (drawerHandle) {
+          drawerHandle.classList.remove('translate-x-full');
+          drawerHandle.classList.add('animate-pulse');
+          setTimeout(() => drawerHandle.classList.remove('animate-pulse'), 3000);
         }
+      }
+      renderFinalResults(results);
+    }
+    else if (msg.type === "roi_update") {
+      // ✅ 兼容两种后端格式：
+      // 1) 推荐格式：{type:"roi_update", roi_name:"Hippocampus", mask_url:"/temp_data/xxx_mask.nii.gz"}
+      // 2) 旧 stub：{type:"roi_update", payload:{atlas:"aal", regions:[{id:...}, ...]}}
+      const roiName = msg.roi_name || msg.payload?.roi_name || msg.payload?.name || 'ROI';
 
-        if (drawerHandle) drawerHandle.onclick = openDrawer;
-        if (closeDrawerBtn) closeDrawerBtn.onclick = closeDrawer;
-        if (drawerOverlay) drawerOverlay.onclick = closeDrawer;
+      if (msg.mask_url) {
+        applyRoiMaskOverlay(msg.mask_url, roiName)
+          .catch(e => appendExecLog(`❌ ROI 标红失败：${e && e.message ? e.message : e}`));
+        return;
+      }
 
-        // ================= 5. 🔥 文件上传与拖拽逻辑 (重点修复) =================
-        function appendExecLog(text) {
-            if(!executerOutputEl) return;
-            executerOutputEl.innerText = (executerOutputEl.innerText + "\n\n" + text).trim();
-            executerOutputEl.parentElement.scrollTop = executerOutputEl.parentElement.scrollHeight;
-        }
+      const atlas = msg.payload?.atlas || "aal";
+      const regions = msg.payload?.regions || [];
+      const ids = regions.map(r => r.id).filter(x => x !== undefined && x !== null).join(",");
+      if (!ids) {
+        appendExecLog('⚠️ 收到 roi_update 但没有 ids/mask_url，已忽略。');
+        return;
+      }
+      const url = `/roi_mask?atlas=${encodeURIComponent(atlas)}&ids=${encodeURIComponent(ids)}`;
+      applyRoiMaskOverlay(url, roiName)
+        .catch(e => appendExecLog(`❌ ROI 标红失败：${e && e.message ? e.message : e}`));
+    }
+  }
 
-        // 5.1 处理点击选择文件
-        fileInput.addEventListener('change', (e) => {
-            handleFileSelect(e.target.files);
-        });
+  // ================= 结果渲染 =================
+  function renderFinalResults(results) {
+    if (myChart) { myChart.destroy(); myChart = null; }
+    textResultEl.innerHTML = '';
+    textResultEl.classList.add('hidden');
 
-        // 【新增修复代码】：点击 dropZone 时手动触发 input 点击
-        if (dropZone) {
-            dropZone.addEventListener('click', () => fileInput.click());
-        }
+    let main = results;
+    if (results && typeof results === 'object' && results.primary_result) {
+      main = results.primary_result;
+    }
 
-        // 5.2 处理拖拽样式
-        if (dropZone) {
-            dropZone.addEventListener('dragover', (e) => { 
-                e.preventDefault(); 
-                dropZone.classList.add('drop-zone-active'); 
-            });
-            dropZone.addEventListener('dragleave', (e) => { 
-                dropZone.classList.remove('drop-zone-active'); 
-            });
-            
-            // 5.3 处理拖拽释放
-            dropZone.addEventListener('drop', (e) => {
-                e.preventDefault(); 
-                dropZone.classList.remove('drop-zone-active');
-                
-                if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-                    // 将拖拽的文件赋值给 input，这样可以复用 change 事件逻辑
-                    fileInput.files = e.dataTransfer.files;
-                    // 手动触发 change 事件
-                    handleFileSelect(e.dataTransfer.files);
-                }
-            });
-        }
+    textResultEl.innerText = (main && typeof main === 'object')
+      ? JSON.stringify(main, null, 2)
+      : String(main);
 
-        // 5.4 统一的文件处理函数
-        function handleFileSelect(files) {
-            if(files.length > 0) {
-                const raw = files[0];
-                // 简单的文件名清理
-                const safeName = (raw.name || 'upload.nii').split('\\').pop().split('/').pop();
-                selectedFile = new File([raw], safeName, { type: raw.type || 'application/octet-stream' });
+    textResultEl.classList.remove('hidden');
+  }
 
-                // 更新 UI
-                fileNameEl.textContent = safeName;
-                fileInfoPanel.classList.remove('hidden');
-                fileInfoPanel.classList.add('flex');
+  // ================= 时间轴渲染 =================
+  function renderTimeline(traceData) {
+    if (!traceData || traceData.length === 0) return;
+    timelineContent.innerHTML = '';
 
-                // Niivue 预览
-                const url = URL.createObjectURL(selectedFile);
-                nv.loadVolumes([{url:url, name:safeName}]);
-                canvasPlaceholder.style.display = 'none';
-                
-                appendExecLog(`Picked file: ${safeName} (${(selectedFile.size/1024/1024).toFixed(2)} MB)`);
-            }
-        }
-// ================= 6. 开始分析逻辑 (流式版) =================
-        // [新增] 定义一个累积 buffer，用于存储完整的流数据
-        let plannerBuffer = ''; 
-        startBtn.addEventListener('click', async () => {
-            if(!selectedFile) return alert("请先上传文件");
-            
-            // 重置 UI
-            startBtn.disabled = true;
-            startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 分析中...';
-            if(myChart) { myChart.destroy(); myChart = null; }
-            textResultEl.classList.add('hidden');
-            
-            // 清空并初始化日志区域
-            plannerOutputEl.innerText = ""; // 清空，准备接收流
-            executerOutputEl.innerText = "";
-            
-            // 关闭抽屉
-            if(!timelineDrawer.classList.contains('translate-x-full')) closeDrawer();
-            if(drawerHandle) drawerHandle.classList.add('translate-x-full');
+    traceData.forEach((step, index) => {
+      const isError = step.status === 'error';
+      const iconClass = isError ? 'fa-exclamation-circle' : 'fa-check';
+      const hasInsights = step.insights && step.insights.length > 0;
+      const colorClass = isError ? 'bg-red-500' : 'bg-blue-500';
+      const ringClass = hasInsights ? 'ring-2 ring-amber-500 ring-offset-2 ring-offset-slate-900' : '';
+      const borderColor = isError ? 'border-red-500/30' : 'border-blue-500/30';
 
-            const formData = new FormData();
-            formData.append('query', document.getElementById('userQuery').value || '');
-            formData.append('file', selectedFile, selectedFile.name);
+      let insightsHtml = '';
+      if (hasInsights) {
+        insightsHtml = step.insights.map(insight => `
+          <div class="insight-box animate-pulse">
+            <div class="insight-title">
+              <i class="fa-solid fa-lightbulb text-amber-400"></i> ${insight.title}
+            </div>
+            <div>${insight.message}</div>
+            ${insight.tech_detail ? `<div class="tech-tag">${insight.tech_detail}</div>` : ''}
+          </div>
+        `).join('');
+      }
 
-            // [修改] 清空并初始化日志区域
-            plannerOutputEl.innerHTML = '<span class="text-gray-500 animate-pulse">Waiting for planner...</span>'; 
-            executerOutputEl.innerText = "";
-            plannerBuffer = ''; // 重置 buffer
-            try {
-                const response = await fetch('/analyze', { 
-                    method: 'POST', 
-                    body: formData 
-                });
+      const html = `
+        <div class="relative pl-10 group fade-in-up" style="animation-delay: ${index * 100}ms">
+          <div class="absolute left-2 top-0 w-8 h-8 rounded-full ${colorClass} ${ringClass} flex items-center justify-center shadow-lg z-10 border-4 border-slate-900 transition-all group-hover:scale-110">
+            <i class="fa-solid ${iconClass} text-white text-xs"></i>
+          </div>
+          <div class="bg-slate-800/50 border ${borderColor} rounded-lg p-3 hover:bg-slate-800 transition shadow-md">
+            <div class="flex justify-between items-start mb-1">
+              <h4 class="font-bold text-sm text-blue-200 font-mono">${step.step || step.function}</h4>
+              <span class="text-[10px] bg-slate-900 px-2 py-0.5 rounded text-gray-500 border border-slate-700">
+                Done
+              </span>
+            </div>
+            <div class="text-[10px] text-gray-400 font-mono mb-2 line-clamp-2" title="${step.details || ''}">
+              ${step.details ? step.details.replace('flag:implicit_randomization |', '') : 'No details logged.'}
+            </div>
+            ${insightsHtml}
+            ${isError ? `<div class="mt-2 p-2 bg-red-900/20 border border-red-500/50 rounded text-red-400 text-xs font-bold">
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i> ${step.error}
+            </div>` : ''}
+          </div>
+        </div>`;
+      timelineContent.innerHTML += html;
+    });
+  }
 
-                if (!response.ok) throw new Error(`Server error: ${response.status}`);
+  // 动画样式
+  const styleSheet = document.createElement('style');
+  styleSheet.innerText = `
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in-up { animation: fadeInUp 0.3s ease-out forwards; }
+  `;
+  document.head.appendChild(styleSheet);
+});
+</script>
 
-                // 🔥 核心：流式读取逻辑
-                const reader = response.body.getReader();
-                const decoder = new TextDecoder();
-                let buffer = '';
-
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    
-                    buffer += decoder.decode(value, { stream: true });
-                    
-                    // 手动解析 SSE 格式 (data: {...}\n\n)
-                    const lines = buffer.split('\n\n');
-                    // 保留最后一段可能不完整的 buffer
-                    buffer = lines.pop();
-
-                    for (const line of lines) {
-                        if (line.startsWith('data: ')) {
-                            const jsonStr = line.slice(6); // 去掉 "data: "
-                            if (jsonStr.trim() === '[DONE]') break; // 结束信号
-                            
-                            try {
-                                const msg = JSON.parse(jsonStr);
-                                handleStreamMessage(msg);
-                            } catch (e) {
-                                console.warn("Parse error", e);
-                            }
-                        }
-                    }
-                }
-
-            } catch (err) {
-                console.error(err);
-                appendExecLog(`Client Error: ${err.message}`);
-            } finally {
-                startBtn.disabled = false;
-                startBtn.innerHTML = '<i class="fa-solid fa-rocket"></i> 执行分析';
-            }
-        });
-
-        // 处理后端发来的不同类型的流消息
-       function handleStreamMessage(msg) {
-            // 1. Planner 的思考流
-            if (msg.type === 'planner_chunk') {
-                // 累积原始数据到 buffer，但不直接显示
-                plannerBuffer += msg.content;
-
-                // 核心逻辑：检测 "pipeline" 关键字是否已出现
-                const pipelineIndex = plannerBuffer.indexOf('"pipeline"');
-
-                if (pipelineIndex === -1) {
-                    // 情况 A: 还在生成 reasoning，隐藏内容，显示加载动画
-                    plannerOutputEl.innerHTML = `
-                        <div class="flex items-center gap-2 text-gray-400 italic">
-                            <i class="fa-solid fa-brain fa-bounce text-xs"></i>
-                            <span>正在分析用户意图与图谱策略...</span>
-                        </div>`;
-                } else {
-                    // 情况 B: 已经开始生成 pipeline，截取并显示
-                    // 为了保持 JSON 格式大概样子，我们补一个前括号
-                    const displayContent = "{\n  " + plannerBuffer.substring(pipelineIndex);
-                    plannerOutputEl.innerText = displayContent;
-                }
-                
-                // 自动滚动到底部
-                plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
-            }
-            
-            // 2. Planner 完成，拿到最终 JSON
-            else if (msg.type === 'planner_finish') {
-                try {
-                    // 尝试解析完整的 JSON
-                    // 注意：plannerBuffer 现在包含 reasoning 和 pipeline
-                    const fullJson = JSON.parse(plannerBuffer);
-                    
-                    // 只提取 pipeline 部分
-                    const cleanOutput = {
-                        pipeline: fullJson.pipeline
-                    };
-
-                    // 漂亮地格式化显示，完全去除 reasoning
-                    plannerOutputEl.innerText = JSON.stringify(cleanOutput, null, 2);
-                    
-                    // 添加成功标记
-                    plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated.</span>';
-                } catch (e) {
-                    // 如果解析失败（很少见），降级显示 buffer 内容
-                    console.warn("JSON Parse warning", e);
-                    plannerOutputEl.innerText += "\n\n✅ Plan Generated (Raw).";
-                }
-            }
-            
-            // 3. Executer 的实时日志 (保持不变)
-            else if (msg.type === 'executer_log') {
-                appendExecLog(msg.content);
-            }
-            
-            // 4. 错误信息 (保持不变)
-            else if (msg.type === 'error') {
-                appendExecLog(`❌ Error: ${msg.message}`);
-            }
-            
-            // 5. 全部完成 (保持不变)
-            else if (msg.type === 'executer_finish') {
-                const results = msg.final_results || {};
-                const trace = msg.structured_trace || [];
-                
-                if (trace.length > 0) {
-                    renderTimeline(trace);
-                    if(drawerHandle) {
-                        drawerHandle.classList.remove('translate-x-full');
-                        drawerHandle.classList.add('animate-pulse');
-                        setTimeout(() => drawerHandle.classList.remove('animate-pulse'), 3000);
-                    }
-                }
-                renderFinalResults(results);
-            }
-        }
-        
-       function renderFinalResults(results) {
-            const ctx = document.getElementById('chartCanvas').getContext('2d');
-            if (myChart) {
-                myChart.destroy();
-                myChart = null;
-            }
-            textResultEl.innerHTML = "";
-            textResultEl.classList.add("hidden");
-
-            // 1) 优先使用后端注册好的 primary_result
-            let main = results;
-            if (results && typeof results === "object" && results.primary_result) {
-                main = results.primary_result;
-            }
-
-            // 2) 如果 main 是对象，直接格式化为 JSON 展示（只展示这块）
-            if (main && typeof main === "object") {
-                textResultEl.innerText = JSON.stringify(main, null, 2);
-                textResultEl.classList.remove("hidden");
-            } else {
-                // 否则就当成普通文本展示
-                textResultEl.innerText = String(main);
-                textResultEl.classList.remove("hidden");
-            }
-        }
-
-        function renderTimeline(traceData) {
-            if (!traceData || traceData.length === 0) return;
-            timelineContent.innerHTML = ''; 
-            
-            traceData.forEach((step, index) => { // 加上 index 方便做动画延迟
-                const isError = step.status === 'error';
-                const iconClass = isError ? 'fa-exclamation-circle' : 'fa-check';
-                // 如果该步骤有 Evaluator 的 insight，使用琥珀色(Amber)高亮图标外圈，否则用蓝色/红色
-                const hasInsights = step.insights && step.insights.length > 0;
-                
-                const colorClass = isError ? 'bg-red-500' : 'bg-blue-500';
-                const ringClass = hasInsights ? 'ring-2 ring-amber-500 ring-offset-2 ring-offset-slate-900' : '';
-                const borderColor = isError ? 'border-red-500/30' : 'border-blue-500/30';
-                
-                // 构建 Insight HTML
-                let insightsHtml = '';
-                if (hasInsights) {
-                    insightsHtml = step.insights.map(insight => `
-                        <div class="insight-box animate-pulse">
-                            <div class="insight-title">
-                                <i class="fa-solid fa-lightbulb text-amber-400"></i> ${insight.title}
-                            </div>
-                            <div>${insight.message}</div>
-                            ${insight.tech_detail ? `<div class="tech-tag">${insight.tech_detail}</div>` : ''}
-                        </div>
-                    `).join('');
-                }
-
-                const html = `
-                <div class="relative pl-10 group fade-in-up" style="animation-delay: ${index * 100}ms">
-                    <!-- 步骤连接线 -->
-                    
-                    <!-- 图标 -->
-                    <div class="absolute left-2 top-0 w-8 h-8 rounded-full ${colorClass} ${ringClass} flex items-center justify-center shadow-lg z-10 border-4 border-slate-900 transition-all group-hover:scale-110">
-                        <i class="fa-solid ${iconClass} text-white text-xs"></i>
-                    </div>
-
-                    <!-- 卡片主体 -->
-                    <div class="bg-slate-800/50 border ${borderColor} rounded-lg p-3 hover:bg-slate-800 transition shadow-md">
-                        
-                        <!-- 头部：函数名与耗时 -->
-                        <div class="flex justify-between items-start mb-1">
-                            <h4 class="font-bold text-sm text-blue-200 font-mono">${step.step || step.function}</h4>
-                            <!-- 模拟耗时显示，如果后端没传 duration_sec 可以不用 -->
-                            <span class="text-[10px] bg-slate-900 px-2 py-0.5 rounded text-gray-500 border border-slate-700">
-                                Done
-                            </span>
-                        </div>
-
-                        <!-- 细节：日志 -->
-                        <div class="text-[10px] text-gray-400 font-mono mb-2 line-clamp-2" title="${step.details}">
-                            ${step.details ? step.details.replace('flag:implicit_randomization |', '') : 'No details logged.'}
-                        </div>
-
-                        <!-- Evaluator 的洞察提示 (新功能) -->
-                        ${insightsHtml}
-
-                        <!-- 错误信息 -->
-                        ${isError ? `<div class="mt-2 p-2 bg-red-900/20 border border-red-500/50 rounded text-red-400 text-xs font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ${step.error}</div>` : ''}
-                    </div>
-                </div>`;
-                timelineContent.innerHTML += html;
-            });
-        }
-
-        // 简单的一个淡入动画样式，可以直接通过 JS 插入或者写在 CSS 里
-        const styleSheet = document.createElement("style");
-        styleSheet.innerText = `
-        @keyframes fadeInUp {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .fade-in-up {
-            animation: fadeInUp 0.3s ease-out forwards;
-        }
-        `;
-        document.head.appendChild(styleSheet); });
-    </script>
 </body>
 </html>
