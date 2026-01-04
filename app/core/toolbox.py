@@ -6,7 +6,19 @@ from nilearn.image import resample_to_img
 from nilearn.connectome import ConnectivityMeasure
 import bct  # 必须安装 bctpy
 import os
-from app.config import AAL_ANNOTATIONS_ZH, SCHAEFER_100_7NET_ANNOTATIONS
+from typing import List, Optional
+from app.config import (
+    AAL_ANNOTATIONS_ZH,
+    SCHAEFER_100_7NET_ANNOTATIONS,
+    BAT_TERM_ACTIVATION,
+    BAT_TERM_NAME,
+    BAT_BRAIN_MASK,
+    BAT_GENE_EXP,
+    BAT_GENE_NAMES,
+    BAT_ROI_IMAGE_3MM,
+    BAT_ROI_IMAGE_6MM,
+    BAT_ROI_IMAGE_9MM,
+)
 from scipy.stats import zscore
 from scipy.spatial.distance import pdist, squareform
 
@@ -116,9 +128,269 @@ class NeuroToolbox:
         out_img.to_filename(output_path)
         return output_path
 
+    def _load_mat_string_list(self, mat_path: str, preferred_keys: Optional[List[str]] = None) -> List[str]:
+        if not mat_path or not os.path.exists(mat_path):
+            return []
+
+        try:
+            from scipy.io import loadmat
+        except Exception as e:
+            raise RuntimeError(f"scipy is required to load MAT files: {e}")
+
+        mat = loadmat(mat_path)
+        preferred_keys = preferred_keys or []
+        key = None
+        for k in preferred_keys:
+            if k in mat:
+                key = k
+                break
+        if key is None:
+            for k in mat.keys():
+                if not k.startswith("__"):
+                    key = k
+                    break
+
+        if key is None:
+            return []
+
+        raw = mat.get(key)
+        if raw is None:
+            return []
+
+        arr = np.asarray(raw)
+        flat = arr.ravel()
+        out = []
+        for item in flat:
+            if isinstance(item, (bytes, np.bytes_)):
+                out.append(item.decode("utf-8", errors="ignore"))
+            elif isinstance(item, str):
+                out.append(item)
+            elif isinstance(item, np.ndarray):
+                if item.size == 0:
+                    continue
+                if item.dtype.kind in ("U", "S"):
+                    val = item.ravel()[0]
+                    if isinstance(val, (bytes, np.bytes_)):
+                        out.append(val.decode("utf-8", errors="ignore"))
+                    else:
+                        out.append(str(val))
+                else:
+                    out.append(str(item.ravel()[0]))
+            else:
+                out.append(str(item))
+
+        return [s for s in out if s]
+
+    def _clean_term_name(self, name: str) -> str:
+        if not name:
+            return name
+        s = str(name).strip()
+        s = s.replace(".nii.gz", "").replace(".nii", "")
+        if "_pAgF" in s:
+            s = s.split("_pAgF", 1)[0]
+        s = s.replace("_", " ").strip()
+        return s
+
+    def _extract_term_name_from_item(self, item) -> Optional[str]:
+        if item is None:
+            return None
+        if isinstance(item, (bytes, np.bytes_)):
+            return item.decode("utf-8", errors="ignore")
+        if isinstance(item, str):
+            return item
+        if isinstance(item, np.ndarray):
+            if item.size == 0:
+                return None
+            if item.dtype.kind in ("U", "S"):
+                val = item.ravel()[0]
+                if isinstance(val, (bytes, np.bytes_)):
+                    return val.decode("utf-8", errors="ignore")
+                return str(val)
+            if item.dtype == object:
+                for sub in item.ravel():
+                    got = self._extract_term_name_from_item(sub)
+                    if got:
+                        return got
+        return None
+
+    def _load_term_names(self, mat_path: str) -> List[str]:
+        if not mat_path or not os.path.exists(mat_path):
+            return []
+
+        try:
+            from scipy.io import loadmat
+        except Exception as e:
+            raise RuntimeError(f"scipy is required to load MAT files: {e}")
+
+        mat = loadmat(mat_path)
+        key = None
+        for k in ("term_name", "term_names"):
+            if k in mat:
+                key = k
+                break
+        if key is None:
+            for k in mat.keys():
+                if not k.startswith("__"):
+                    key = k
+                    break
+        if key is None:
+            return []
+
+        raw = mat.get(key)
+        if raw is None:
+            return []
+
+        names = []
+        arr = np.asarray(raw)
+
+        if arr.dtype.names:
+            flat = arr.ravel()
+            for entry in flat:
+                for field in arr.dtype.names:
+                    got = self._extract_term_name_from_item(entry[field])
+                    if got:
+                        names.append(self._clean_term_name(got))
+                        break
+            return [n for n in names if n]
+
+        if arr.dtype == object:
+            for entry in arr.ravel():
+                got = self._extract_term_name_from_item(entry)
+                if got:
+                    names.append(self._clean_term_name(got))
+            return [n for n in names if n]
+
+        if arr.dtype.kind in ("U", "S"):
+            for entry in arr.ravel():
+                names.append(self._clean_term_name(entry))
+            return [n for n in names if n]
+
+        return []
+
+    def _load_gene_names(self, mat_path: str) -> List[str]:
+        names = self._load_mat_string_list(mat_path, preferred_keys=["genenames", "gene_names", "genes"])
+        return names
+
+    def _load_gene_expression(self, mat_path: str) -> np.ndarray:
+        if not mat_path or not os.path.exists(mat_path):
+            raise ValueError(f"gene expression mat not found: {mat_path}")
+
+        try:
+            from scipy.io import loadmat
+        except Exception as e:
+            raise RuntimeError(f"scipy is required to load MAT files: {e}")
+
+        mat = loadmat(mat_path)
+        key = None
+        for k in ("exp_data_rearraged", "exp_data", "geneexp_normalized_arraged"):
+            if k in mat:
+                key = k
+                break
+        if key is None:
+            for k in mat.keys():
+                if k.startswith("__"):
+                    continue
+                arr = mat.get(k)
+                if isinstance(arr, np.ndarray) and arr.ndim == 2:
+                    key = k
+                    break
+        if key is None:
+            raise ValueError(f"no gene expression array found in mat: {mat_path}")
+
+        exp = np.asarray(mat.get(key))
+        if exp.ndim != 2:
+            raise ValueError(f"gene expression array has unexpected shape: {exp.shape}")
+        return exp
+
+    def _coerce_bool(self, value, default=False) -> bool:
+        if value is None:
+            return default
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, np.integer)):
+            return bool(int(value))
+        s = str(value).strip().lower()
+        if s in ("true", "1", "yes", "y", "on"):
+            return True
+        if s in ("false", "0", "no", "n", "off"):
+            return False
+        return default
+
+    def _load_roi_image(self, mat_path: str) -> List[np.ndarray]:
+        if not mat_path or not os.path.exists(mat_path):
+            raise ValueError(f"roi_image mat not found: {mat_path}")
+
+        try:
+            from scipy.io import loadmat
+        except Exception as e:
+            raise RuntimeError(f"scipy is required to load MAT files: {e}")
+
+        mat = loadmat(mat_path)
+        if "roi_image" not in mat:
+            raise ValueError(f"roi_image not found in mat: {mat_path}")
+
+        raw = mat.get("roi_image")
+        flat = np.asarray(raw).ravel()
+        roi_list: List[np.ndarray] = []
+        for item in flat:
+            arr = np.asarray(item)
+            if arr.size == 0:
+                roi_list.append(np.zeros((0,), dtype=np.int64))
+                continue
+            if arr.ndim == 1:
+                idx = arr.astype(np.int64)
+            else:
+                idx = np.asarray(arr[:, 0], dtype=np.int64)
+            roi_list.append(idx.ravel())
+
+        return roi_list
+
+    def _load_term_activation_res(self, term_activation_path: str) -> List[np.ndarray]:
+        if not term_activation_path or not os.path.exists(term_activation_path):
+            raise ValueError(f"term_activation_path not found: {term_activation_path}")
+
+        try:
+            from scipy.io import loadmat
+        except Exception as e:
+            raise RuntimeError(f"scipy is required to load MAT files: {e}")
+
+        mat = loadmat(term_activation_path)
+        key = None
+        for k in ("term_activation_res", "term_activation", "term_activation_res_brain"):
+            if k in mat:
+                key = k
+                break
+        if key is None:
+            for k in mat.keys():
+                if not k.startswith("__") and isinstance(mat.get(k), np.ndarray):
+                    key = k
+                    break
+
+        if key is None:
+            raise ValueError(f"no term activation data found in mat: {term_activation_path}")
+
+        raw = mat.get(key)
+        if raw is None:
+            raise ValueError(f"term activation data is empty in mat: {term_activation_path}")
+
+        flat = np.asarray(raw).ravel()
+        term_list: List[np.ndarray] = []
+        for item in flat:
+            arr = np.asarray(item)
+            if arr.size == 0:
+                term_list.append(np.zeros((0,), dtype=np.int64))
+                continue
+            if arr.ndim == 1:
+                term_idx = arr.astype(np.int64)
+            else:
+                term_idx = np.asarray(arr[:, 0], dtype=np.int64)
+            term_list.append(term_idx)
+
+        return term_list
+
 
      # ================= 0. Inspector: 数据侦探 =================
-    def inspect_data(self, file_path):
+    def inspect_data(self, file_path, **kwargs):
         """
         [预处理工具]
         在 Planner 介入之前运行。返回文件的物理属性。
@@ -680,6 +952,881 @@ class NeuroToolbox:
 
         return result
     
+    def region_functional_enrichment(
+        self,
+        source_file: str,
+        mask_file: Optional[str] = None,
+        term_activation_path: Optional[str] = None,
+        term_name_path: Optional[str] = None,
+        region_mode: str = "by_label",
+        top_k_terms: Optional[int] = 20,
+        permubot: Optional[bool] = False,
+        permu_mode: Optional[str] = "random",
+        permu_times: Optional[int] = 100,
+        output_path: Optional[str] = None,
+        **kwargs,
+    ):
+        """
+        区域功能富集分析（参考 BAT_V1.1 的 BAT_reg_funcanno_nii.m）
+
+        参数:
+          source_file: NIfTI 区域/簇图（非零为关注区域，可为多 label）
+          mask_file: 背景脑掩模（默认使用 BAT_V1.1 的脑掩模）
+          term_activation_path: 功能词条体素集合 (MAT)
+          term_name_path: 功能词条名称 (MAT)
+          region_mode: "by_label"（每个 label 单独）或 "all_nonzero"（全非零合并）
+          top_k_terms: 每个区域只保留最显著的前 K 个词条
+          permubot: 是否执行置换检验
+          permu_mode: 置换方式 random / contiguous
+          permu_times: 置换次数
+          output_path: 可选，落盘 JSON
+        """
+        import json
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+
+        if not source_file or not os.path.exists(source_file):
+            raise ValueError(f"region_functional_enrichment: source_file not found: {source_file}")
+
+        mask_file = str(mask_file or BAT_BRAIN_MASK)
+        term_activation_path = str(term_activation_path or BAT_TERM_ACTIVATION)
+        term_name_path = str(term_name_path or BAT_TERM_NAME)
+
+        mask_img = nib.load(mask_file)
+        src_img = nib.load(source_file)
+
+        src_rs = resample_to_img(src_img, mask_img, interpolation="nearest")
+        mask_data = np.squeeze(mask_img.get_fdata())
+        mapping_region = np.squeeze(src_rs.get_fdata())
+
+        if mask_data.ndim != 3 or mapping_region.ndim != 3:
+            raise ValueError("region_functional_enrichment expects 3D mask and source images.")
+
+        mapping_region = mapping_region.copy()
+        mapping_region[mask_data == 0] = 0
+
+        region_mode_l = str(region_mode).lower()
+        if region_mode_l in ("all_nonzero", "all", "single"):
+            mapping_region[mapping_region != 0] = 1
+
+        region_ids = np.unique(mapping_region)
+        region_ids = region_ids[region_ids != 0]
+        if region_mode_l == "by_label":
+            # 连续值图像会产生大量“伪标签”，会导致极慢的循环
+            is_near_int = np.allclose(mapping_region, np.round(mapping_region), atol=1e-4)
+            if not is_near_int or region_ids.size > 512:
+                self._log(
+                    "region_functional_enrichment",
+                    f"Detected continuous map (regions={region_ids.size}), fallback to all_nonzero.",
+                )
+                mapping_region[mapping_region != 0] = 1
+                region_ids = np.array([1], dtype=mapping_region.dtype)
+        if region_ids.size == 0:
+            raise ValueError("region_functional_enrichment: no non-zero regions found.")
+
+        term_activation_raw = self._load_term_activation_res(term_activation_path)
+        term_names = self._load_term_names(term_name_path)
+        if not term_names:
+            term_names = [f"Term_{i + 1}" for i in range(len(term_activation_raw))]
+
+        brain_idx = np.flatnonzero(mask_data != 0) + 1  # MATLAB 1-based index
+        brain_voxels = len(brain_idx)
+
+        term_activation_brain = []
+        term_activation_brain_0 = []
+        for term_idx in term_activation_raw:
+            term_idx = np.asarray(term_idx, dtype=np.int64).ravel()
+            term_idx = np.intersect1d(term_idx, brain_idx, assume_unique=False)
+            term_activation_brain.append(term_idx)
+            term_idx_0 = term_idx - 1
+            if term_idx_0.size:
+                term_idx_0 = term_idx_0[(term_idx_0 >= 0) & (term_idx_0 < mask_data.size)]
+            term_activation_brain_0.append(term_idx_0)
+
+        try:
+            from scipy.stats import hypergeom
+        except Exception as e:
+            raise RuntimeError(f"scipy is required for hypergeometric test: {e}")
+
+        do_permu = self._coerce_bool(permubot, default=False)
+        permu_mode_l = str(permu_mode or "random").lower()
+        try:
+            permu_times_i = int(permu_times) if permu_times is not None else 0
+        except (TypeError, ValueError):
+            permu_times_i = 0
+        if do_permu and permu_times_i <= 0:
+            raise ValueError("permubot enabled but permu_times is invalid.")
+
+        regions_out = []
+        self._log(
+            "region_functional_enrichment",
+            f"Running enrichment: regions={len(region_ids)}, terms={len(term_activation_brain)}",
+        )
+
+        rng = np.random.default_rng()
+        brain_idx_0 = np.flatnonzero(mask_data != 0)
+        brain_xyz = None
+        if do_permu and permu_mode_l in ("contiguous", "clusters"):
+            brain_xyz = np.column_stack(np.unravel_index(brain_idx_0, mask_data.shape))
+
+        for rid in region_ids:
+            region_voxel_id_0 = np.flatnonzero(mapping_region == rid)
+            region_voxel_id = region_voxel_id_0 + 1
+            length_region = int(region_voxel_id.size)
+            if length_region == 0:
+                continue
+
+            region_mask_flat = np.zeros(mask_data.size, dtype=bool)
+            region_mask_flat[region_voxel_id_0] = True
+
+            terms = []
+            permu_counts = None
+            if do_permu:
+                permu_counts = np.zeros((permu_times_i, len(term_activation_brain)), dtype=np.int32)
+                if permu_mode_l not in ("random", "contiguous", "clusters"):
+                    self._log(
+                        "region_functional_enrichment",
+                        f"Unknown permu_mode={permu_mode}, fallback to random.",
+                    )
+                    permu_mode_l = "random"
+
+                if permu_mode_l == "random":
+                    for k in range(permu_times_i):
+                        sample_idx_0 = rng.choice(brain_idx_0, size=length_region, replace=False)
+                        sample_mask = np.zeros(mask_data.size, dtype=bool)
+                        sample_mask[sample_idx_0] = True
+                        for j, term_idx_0 in enumerate(term_activation_brain_0):
+                            permu_counts[k, j] = int(np.sum(sample_mask[term_idx_0]))
+                elif permu_mode_l == "contiguous":
+                    region_xyz = np.column_stack(np.unravel_index(region_voxel_id_0, mask_data.shape))
+                    dif = region_xyz.max(axis=0) - region_xyz.min(axis=0)
+                    for k in range(permu_times_i):
+                        seed_i = rng.integers(0, brain_idx_0.size)
+                        seed_xyz = brain_xyz[seed_i]
+                        upper = seed_xyz + dif
+                        lower = seed_xyz
+                        cand = np.where(
+                            (brain_xyz[:, 0] >= lower[0]) & (brain_xyz[:, 0] <= upper[0]) &
+                            (brain_xyz[:, 1] >= lower[1]) & (brain_xyz[:, 1] <= upper[1]) &
+                            (brain_xyz[:, 2] >= lower[2]) & (brain_xyz[:, 2] <= upper[2])
+                        )[0]
+                        if cand.size < length_region:
+                            cand = np.arange(brain_idx_0.size)
+                        sample_idx_0 = rng.choice(brain_idx_0[cand], size=length_region, replace=False)
+                        sample_mask = np.zeros(mask_data.size, dtype=bool)
+                        sample_mask[sample_idx_0] = True
+                        for j, term_idx_0 in enumerate(term_activation_brain_0):
+                            permu_counts[k, j] = int(np.sum(sample_mask[term_idx_0]))
+                else:
+                    from scipy import ndimage
+
+                    region_mask = np.zeros(mask_data.shape, dtype=bool)
+                    region_mask.ravel()[region_voxel_id_0] = True
+                    structure = np.ones((3, 3, 3), dtype=int)
+                    labeled, num = ndimage.label(region_mask, structure=structure)
+                    if num <= 0:
+                        cluster_sizes = [length_region]
+                    else:
+                        cluster_sizes = [int(np.sum(labeled == i)) for i in range(1, num + 1)]
+
+                    region_xyz = np.column_stack(np.unravel_index(region_voxel_id_0, mask_data.shape))
+                    dif = region_xyz.max(axis=0) - region_xyz.min(axis=0)
+                    max_attempts = 50
+
+                    for k in range(permu_times_i):
+                        selected = []
+                        selected_set = set()
+                        for size in cluster_sizes:
+                            if size <= 0:
+                                continue
+                            placed = False
+                            for _ in range(max_attempts):
+                                seed_i = rng.integers(0, brain_idx_0.size)
+                                seed_xyz = brain_xyz[seed_i]
+                                upper = seed_xyz + dif
+                                lower = seed_xyz
+                                cand = np.where(
+                                    (brain_xyz[:, 0] >= lower[0]) & (brain_xyz[:, 0] <= upper[0]) &
+                                    (brain_xyz[:, 1] >= lower[1]) & (brain_xyz[:, 1] <= upper[1]) &
+                                    (brain_xyz[:, 2] >= lower[2]) & (brain_xyz[:, 2] <= upper[2])
+                                )[0]
+                                if cand.size < size:
+                                    cand = np.arange(brain_idx_0.size)
+                                cand_idx_0 = brain_idx_0[cand]
+                                if selected_set:
+                                    mask_keep = ~np.isin(cand_idx_0, np.fromiter(selected_set, dtype=cand_idx_0.dtype))
+                                    cand = cand[mask_keep]
+                                    cand_idx_0 = cand_idx_0[mask_keep]
+                                if cand_idx_0.size < size:
+                                    continue
+                                cand_xyz = brain_xyz[cand]
+                                dist = np.sum((cand_xyz - seed_xyz) ** 2, axis=1)
+                                pick = cand[np.argsort(dist)[:size]]
+                                pick_idx_0 = brain_idx_0[pick]
+                                selected.extend(pick_idx_0.tolist())
+                                selected_set.update(pick_idx_0.tolist())
+                                placed = True
+                                break
+                            if not placed:
+                                break
+                        if len(selected) < length_region:
+                            remain = np.setdiff1d(brain_idx_0, np.fromiter(selected_set, dtype=brain_idx_0.dtype), assume_unique=False)
+                            fill = rng.choice(remain, size=length_region - len(selected), replace=False)
+                            selected.extend(fill.tolist())
+
+                        sample_idx_0 = np.asarray(selected, dtype=np.int64)
+                        sample_mask = np.zeros(mask_data.size, dtype=bool)
+                        sample_mask[sample_idx_0] = True
+                        for j, term_idx_0 in enumerate(term_activation_brain_0):
+                            permu_counts[k, j] = int(np.sum(sample_mask[term_idx_0]))
+
+            for j, term_idx in enumerate(term_activation_brain):
+                k = int(np.sum(region_mask_flat[term_activation_brain_0[j]]))
+                frac = float(k / length_region) if length_region > 0 else 0.0
+                p_val = float(hypergeom.sf(k - 1, brain_voxels, len(term_idx), length_region))
+                term_name = term_names[j] if j < len(term_names) else f"Term_{j + 1}"
+                entry = {
+                    "term": term_name,
+                    "term_index": j + 1,
+                    "activated_voxels": k,
+                    "activation_fraction": frac,
+                    "p_value": p_val,
+                }
+                if do_permu:
+                    permu_p = float(np.sum(permu_counts[:, j] > k) / permu_times_i)
+                    entry["permu_p_value"] = permu_p
+                terms.append(entry)
+
+            if do_permu:
+                terms.sort(key=lambda x: x.get("permu_p_value", 1.0))
+            else:
+                terms.sort(key=lambda x: x["p_value"])
+            if top_k_terms is not None:
+                try:
+                    top_k = int(top_k_terms)
+                except (TypeError, ValueError):
+                    top_k = None
+                if top_k and top_k > 0:
+                    terms = terms[:top_k]
+
+            regions_out.append(
+                {
+                    "region_id": int(rid),
+                    "voxel_count": length_region,
+                    "terms": terms,
+                }
+            )
+
+        result = {
+            "_primary": True,
+            "analysis_type": "region_functional_enrichment",
+            "source_nifti": source_file,
+            "mask_file": mask_file,
+            "region_mode": region_mode,
+            "top_k_terms": top_k_terms,
+            "permubot": do_permu,
+            "permu_mode": permu_mode_l if do_permu else None,
+            "permu_times": permu_times_i if do_permu else None,
+            "regions": regions_out,
+        }
+
+        if output_path:
+            os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            with open(output_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2, ensure_ascii=False)
+            self._log(
+                "region_functional_enrichment",
+                f"Computed functional enrichment for {len(regions_out)} regions. Saved to {output_path}",
+                result=result,
+            )
+        else:
+            self._log(
+                "region_functional_enrichment",
+                f"Computed functional enrichment for {len(regions_out)} regions.",
+                result=result,
+            )
+
+        return result
+
+    def region_gene_enrichment(
+        self,
+        source_file: str,
+        mask_file: Optional[str] = None,
+        gene_exp_path: Optional[str] = None,
+        gene_name_path: Optional[str] = None,
+        roi_image_path: Optional[str] = None,
+        roi_size: Optional[int] = 6,
+        sample_thres: Optional[int] = 5,
+        region_mode: str = "by_label",
+        permubot: Optional[bool] = False,
+        permu_mode: Optional[str] = "exclude_self",
+        permu_times: Optional[int] = 100,
+        top_k_genes: Optional[int] = 50,
+        output_path: Optional[str] = None,
+        **kwargs,
+    ):
+        """
+        区域基因富集分析（参考 BAT_reg_geneanno_nii.m）
+        """
+        import json
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+
+        if not source_file or not os.path.exists(source_file):
+            raise ValueError(f"region_gene_enrichment: source_file not found: {source_file}")
+
+        mask_file = str(mask_file or BAT_BRAIN_MASK)
+        gene_exp_path = str(gene_exp_path or BAT_GENE_EXP)
+        gene_name_path = str(gene_name_path or BAT_GENE_NAMES)
+
+        roi_size_val = 6 if roi_size is None else int(roi_size)
+        if roi_image_path:
+            roi_image_path = str(roi_image_path)
+        elif roi_size_val == 3:
+            roi_image_path = str(BAT_ROI_IMAGE_3MM)
+        elif roi_size_val == 9:
+            roi_image_path = str(BAT_ROI_IMAGE_9MM)
+        else:
+            roi_image_path = str(BAT_ROI_IMAGE_6MM)
+
+        mask_img = nib.load(mask_file)
+        src_img = nib.load(source_file)
+        src_rs = resample_to_img(src_img, mask_img, interpolation="nearest")
+
+        mask_data = np.squeeze(mask_img.get_fdata())
+        mapping_region = np.squeeze(src_rs.get_fdata())
+        if mask_data.ndim != 3 or mapping_region.ndim != 3:
+            raise ValueError("region_gene_enrichment expects 3D mask and source images.")
+
+        mapping_region = mapping_region.copy()
+        mapping_region[mask_data == 0] = 0
+
+        region_mode_l = str(region_mode).lower()
+        if region_mode_l in ("all_nonzero", "all", "single"):
+            mapping_region[mapping_region != 0] = 1
+
+        region_ids = np.unique(mapping_region)
+        region_ids = region_ids[region_ids != 0]
+        if region_mode_l == "by_label":
+            is_near_int = np.allclose(mapping_region, np.round(mapping_region), atol=1e-4)
+            if not is_near_int or region_ids.size > 512:
+                self._log(
+                    "region_gene_enrichment",
+                    f"Detected continuous map (regions={region_ids.size}), fallback to all_nonzero.",
+                )
+                mapping_region[mapping_region != 0] = 1
+                region_ids = np.array([1], dtype=mapping_region.dtype)
+        if region_ids.size == 0:
+            raise ValueError("region_gene_enrichment: no non-zero regions found.")
+
+        roi_image = self._load_roi_image(roi_image_path)
+        exp_data = self._load_gene_expression(gene_exp_path)
+        gene_names = self._load_gene_names(gene_name_path)
+        if not gene_names:
+            gene_names = [f"Gene_{i + 1}" for i in range(exp_data.shape[0])]
+
+        mask_flat = mask_data.ravel()
+        mapping_flat = mapping_region.ravel()
+
+        use_roi = []
+        for i, roi_idx in enumerate(roi_image):
+            if roi_idx.size == 0:
+                continue
+            roi_idx0 = roi_idx.astype(np.int64) - 1
+            roi_idx0 = roi_idx0[(roi_idx0 >= 0) & (roi_idx0 < mask_flat.size)]
+            if roi_idx0.size == 0:
+                continue
+            roi_sum = int(np.sum(mask_flat[roi_idx0] != 0))
+            roi_voxel = int(roi_idx0.size)
+            if roi_sum > 0.5 * roi_voxel:
+                use_roi.append(i)
+
+        if not use_roi:
+            raise ValueError("region_gene_enrichment: no ROIs meet sample threshold in brain mask.")
+
+        roi_gene_map = np.zeros(len(roi_image), dtype=np.int64)
+        for i in use_roi:
+            roi_idx = roi_image[i]
+            roi_idx0 = roi_idx.astype(np.int64) - 1
+            roi_idx0 = roi_idx0[(roi_idx0 >= 0) & (roi_idx0 < mapping_flat.size)]
+            if roi_idx0.size == 0:
+                continue
+            roi_regions = mapping_flat[roi_idx0]
+            roi_regions = roi_regions[roi_regions != 0]
+            if roi_regions.size == 0:
+                continue
+            vals, counts = np.unique(roi_regions, return_counts=True)
+            roi_gene_map[i] = int(vals[np.argmax(counts)])
+
+        region_gene_sample_num = {}
+        region_gene_sample = {}
+        for rid in region_ids:
+            sample = np.where(roi_gene_map == rid)[0]
+            region_gene_sample_num[int(rid)] = int(sample.size)
+            region_gene_sample[int(rid)] = sample.tolist()
+
+        sample_thres_i = int(sample_thres) if sample_thres is not None else 0
+        use_regions = [rid for rid, n in region_gene_sample_num.items() if n > sample_thres_i]
+        if not use_regions:
+            result = {
+                "_primary": True,
+                "analysis_type": "region_gene_enrichment",
+                "source_nifti": source_file,
+                "mask_file": mask_file,
+                "region_mode": region_mode,
+                "roi_size": roi_size_val,
+                "sample_thres": sample_thres_i,
+                "regions": [],
+                "warning": "No regions meet sample_thres.",
+            }
+            if output_path:
+                os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+                with open(output_path, "w", encoding="utf-8") as f:
+                    json.dump(result, f, indent=2, ensure_ascii=False)
+            return result
+
+        do_permu = self._coerce_bool(permubot, default=False)
+        permu_mode_l = str(permu_mode or "exclude_self").lower()
+        try:
+            permu_times_i = int(permu_times) if permu_times is not None else 0
+        except (TypeError, ValueError):
+            permu_times_i = 0
+        if do_permu and permu_times_i <= 0:
+            raise ValueError("permubot enabled but permu_times is invalid.")
+
+        use_roi_arr = np.asarray(use_roi, dtype=np.int64)
+        rng = np.random.default_rng()
+        regions_out = []
+
+        for rid in use_regions:
+            sample_region = np.asarray(region_gene_sample[int(rid)], dtype=np.int64)
+            if sample_region.size == 0:
+                continue
+
+            region_exp = np.mean(exp_data[:, sample_region], axis=1)
+            permu_p = None
+            if do_permu:
+                pool = use_roi_arr
+                if permu_mode_l in ("exclude", "exclude_self", "no_self"):
+                    pool = np.setdiff1d(pool, sample_region, assume_unique=False)
+                if pool.size < sample_region.size:
+                    raise ValueError("permutation pool too small for sample_region.")
+
+                permu_means = np.zeros((permu_times_i, exp_data.shape[0]), dtype=np.float32)
+                for k in range(permu_times_i):
+                    pick = rng.choice(pool, size=sample_region.size, replace=False)
+                    permu_means[k] = np.mean(exp_data[:, pick], axis=1)
+                permu_p = np.sum(permu_means > region_exp, axis=0) / float(permu_times_i)
+
+            genes = []
+            for gi in range(exp_data.shape[0]):
+                entry = {
+                    "gene": gene_names[gi] if gi < len(gene_names) else f"Gene_{gi + 1}",
+                    "gene_index": gi + 1,
+                    "expression": float(region_exp[gi]),
+                }
+                if do_permu:
+                    entry["permu_p_value"] = float(permu_p[gi])
+                genes.append(entry)
+
+            if do_permu:
+                genes.sort(key=lambda x: x.get("permu_p_value", 1.0))
+            else:
+                genes.sort(key=lambda x: x["expression"], reverse=True)
+
+            if top_k_genes is not None:
+                try:
+                    top_k = int(top_k_genes)
+                except (TypeError, ValueError):
+                    top_k = None
+                if top_k and top_k > 0:
+                    genes = genes[:top_k]
+
+            regions_out.append(
+                {
+                    "region_id": int(rid),
+                    "roi_count": int(sample_region.size),
+                    "genes": genes,
+                }
+            )
+
+        result = {
+            "_primary": True,
+            "analysis_type": "region_gene_enrichment",
+            "source_nifti": source_file,
+            "mask_file": mask_file,
+            "region_mode": region_mode,
+            "roi_size": roi_size_val,
+            "sample_thres": sample_thres_i,
+            "permubot": do_permu,
+            "permu_mode": permu_mode_l if do_permu else None,
+            "permu_times": permu_times_i if do_permu else None,
+            "regions": regions_out,
+        }
+
+        if output_path:
+            os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            with open(output_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2, ensure_ascii=False)
+            self._log(
+                "region_gene_enrichment",
+                f"Computed gene enrichment for {len(regions_out)} regions. Saved to {output_path}",
+                result=result,
+            )
+        else:
+            self._log(
+                "region_gene_enrichment",
+                f"Computed gene enrichment for {len(regions_out)} regions.",
+                result=result,
+            )
+
+        return result
+
+    def gene_expression_map(
+        self,
+        gene_names,
+        source_file: Optional[str] = None,
+        mask_file: Optional[str] = None,
+        gene_exp_path: Optional[str] = None,
+        gene_name_path: Optional[str] = None,
+        roi_image_path: Optional[str] = None,
+        roi_size: Optional[int] = 6,
+        smooth_sigma: Optional[float] = 1.5,
+        output_path: Optional[str] = None,
+        **kwargs,
+    ):
+        """
+        多基因表达可视化（Allen ROI -> 体素连续图）。
+        """
+        import json
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+        from scipy.ndimage import gaussian_filter
+
+        if gene_names is None:
+            raise ValueError("gene_expression_map: gene_names is required.")
+
+        if isinstance(gene_names, str):
+            genes_in = [g.strip() for g in gene_names.replace(",", " ").split() if g.strip()]
+        else:
+            genes_in = [str(g).strip() for g in gene_names if str(g).strip()]
+
+        if not genes_in:
+            raise ValueError("gene_expression_map: gene_names is empty.")
+
+        mask_file = str(mask_file or BAT_BRAIN_MASK)
+        gene_exp_path = str(gene_exp_path or BAT_GENE_EXP)
+        gene_name_path = str(gene_name_path or BAT_GENE_NAMES)
+
+        roi_size_val = 6 if roi_size is None else int(roi_size)
+        if roi_image_path:
+            roi_image_path = str(roi_image_path)
+        elif roi_size_val == 3:
+            roi_image_path = str(BAT_ROI_IMAGE_3MM)
+        elif roi_size_val == 9:
+            roi_image_path = str(BAT_ROI_IMAGE_9MM)
+        else:
+            roi_image_path = str(BAT_ROI_IMAGE_6MM)
+
+        mask_img = nib.load(mask_file)
+        mask_data = np.squeeze(mask_img.get_fdata())
+        if mask_data.ndim != 3:
+            raise ValueError("gene_expression_map expects 3D mask.")
+
+        gene_names_all = self._load_gene_names(gene_name_path)
+        if not gene_names_all:
+            raise ValueError("gene_expression_map: gene names not found.")
+        gene_names_lower = {g.lower(): i for i, g in enumerate(gene_names_all)}
+
+        gene_indices = []
+        missing = []
+        for g in genes_in:
+            idx = gene_names_lower.get(g.lower())
+            if idx is None:
+                missing.append(g)
+            else:
+                gene_indices.append(idx)
+        if not gene_indices:
+            raise ValueError(f"gene_expression_map: no valid genes found. missing={missing}")
+
+        exp_data = self._load_gene_expression(gene_exp_path)
+        if exp_data.shape[0] <= max(gene_indices):
+            raise ValueError("gene_expression_map: gene expression array size mismatch.")
+
+        roi_image = self._load_roi_image(roi_image_path)
+
+        expr_vec = np.sum(exp_data[gene_indices, :], axis=0)
+        out_flat = np.zeros(mask_data.size, dtype=np.float32)
+        counts = np.zeros(mask_data.size, dtype=np.float32)
+
+        for roi_idx, vox in enumerate(roi_image):
+            if vox.size == 0:
+                continue
+            vox0 = vox.astype(np.int64) - 1
+            vox0 = vox0[(vox0 >= 0) & (vox0 < out_flat.size)]
+            if vox0.size == 0:
+                continue
+            val = float(expr_vec[roi_idx]) if roi_idx < expr_vec.shape[0] else 0.0
+            out_flat[vox0] += val
+            counts[vox0] += 1.0
+
+        counts[counts == 0] = 1.0
+        out_flat = out_flat / counts
+        out = out_flat.reshape(mask_data.shape)
+        out[mask_data == 0] = 0.0
+
+        sigma = float(smooth_sigma) if smooth_sigma is not None else 0.0
+        if sigma > 0:
+            out = gaussian_filter(out, sigma=sigma)
+            out[mask_data == 0] = 0.0
+
+        out_img = nib.Nifti1Image(out.astype(np.float32), mask_img.affine, mask_img.header)
+
+        if output_path:
+            os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            nib.save(out_img, output_path)
+            map_url = f"/temp_data/{os.path.basename(output_path)}"
+        else:
+            map_url = None
+
+        top_idx = np.argsort(expr_vec)[::-1][:10]
+        top_rois = [{"roi_index": int(i + 1), "expression": float(expr_vec[i])} for i in top_idx]
+
+        result = {
+            "_primary": True,
+            "analysis_type": "gene_expression_map",
+            "genes": genes_in,
+            "missing_genes": missing,
+            "roi_size": roi_size_val,
+            "smooth_sigma": sigma,
+            "gene_map_url": map_url,
+            "top_rois": top_rois,
+        }
+
+        self._log(
+            "gene_expression_map",
+            f"Generated gene expression map for {len(gene_indices)} genes.",
+            result=result,
+        )
+
+        if output_path:
+            with open(os.path.splitext(output_path)[0] + "_summary.json", "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2, ensure_ascii=False)
+
+        return result
+    def fc_functional_enrichment(
+        self,
+        fc_data=None,
+        atlas_name: str = "aal",
+        mask_file: Optional[str] = None,
+        act_perc: float = 0.0,
+        fc_threshold: Optional[float] = None,
+        permubot: Optional[bool] = False,
+        permu_times: Optional[int] = 100,
+        top_k_terms: Optional[int] = 20,
+        output_path: Optional[str] = None,
+        **kwargs,
+    ):
+        """
+        功能连接富集分析（参考 BAT_fc_funcanno_nii.m）
+        输入可以是 FC pairs (N x 2) 或 FC 矩阵 (N x N)。
+        """
+        import json
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+
+        # ---- 1) 读取 FC 数据 ----
+        if fc_data is None:
+            for key in ("matrix", "data", "file", "source_file", "fc_file"):
+                if key in kwargs:
+                    fc_data = kwargs[key]
+                    break
+        if fc_data is None:
+            raise ValueError("fc_functional_enrichment: fc_data is required.")
+
+        if isinstance(fc_data, str):
+            fc_arr = np.asarray(self.load_connectivity_matrix(file=fc_data))
+        else:
+            fc_arr = np.asarray(fc_data)
+
+        if fc_arr.ndim != 2:
+            msg = (
+                "fc_functional_enrichment expects a 2D FC matrix or FC pairs list; "
+                f"got shape {fc_arr.shape}. Please upload a connectivity matrix "
+                "or switch to region/atlas-based enrichment for 3D maps."
+            )
+            self._log("fc_functional_enrichment", msg)
+            return {
+                "_primary": True,
+                "analysis_type": "fc_functional_enrichment",
+                "error": msg,
+                "source_shape": list(fc_arr.shape),
+            }
+
+        fc_pairs = None
+        if fc_arr.shape[0] == fc_arr.shape[1]:
+            thr = 0.0 if fc_threshold is None else float(fc_threshold)
+            iu = np.triu_indices(fc_arr.shape[0], k=1)
+            sel = np.where(np.abs(fc_arr[iu]) > thr)[0]
+            pairs = np.column_stack([iu[0][sel], iu[1][sel]])
+            if atlas_name.lower() == "aal" and len(self.aal_indices) == fc_arr.shape[0]:
+                codes = np.asarray(self.aal_indices, dtype=int)
+                fc_pairs = np.column_stack([codes[pairs[:, 0]], codes[pairs[:, 1]]])
+            else:
+                fc_pairs = pairs + 1
+        else:
+            if fc_arr.shape[1] < 2:
+                raise ValueError("fc_functional_enrichment expects pairs array with at least 2 columns.")
+            fc_pairs = fc_arr[:, :2].astype(int)
+
+        if fc_pairs.size == 0:
+            raise ValueError("fc_functional_enrichment: no FC pairs found after thresholding.")
+
+        # ---- 2) 载入 mask + atlas ----
+        mask_file = str(mask_file or BAT_BRAIN_MASK)
+        mask_img = nib.load(mask_file)
+        mask_data = np.squeeze(mask_img.get_fdata())
+
+        atlas_name_l = str(atlas_name).lower()
+        if atlas_name_l == "aal":
+            atlas_img = self.aal_img
+        else:
+            atlas_img = self.aal_img
+            atlas_name_l = "aal"
+
+        atlas_rs = resample_to_img(atlas_img, mask_img, interpolation="nearest")
+        mapping_region = np.squeeze(atlas_rs.get_fdata())
+        mapping_region[mask_data == 0] = 0
+
+        # ---- 3) 准备 term 激活数据 ----
+        term_activation_raw = self._load_term_activation_res(str(BAT_TERM_ACTIVATION))
+        term_names = self._load_term_names(str(BAT_TERM_NAME))
+        if not term_names:
+            term_names = [f"Term_{i + 1}" for i in range(len(term_activation_raw))]
+
+        brain_idx = np.flatnonzero(mask_data != 0) + 1
+        term_activation_brain = []
+        term_activation_brain_0 = []
+        for term_idx in term_activation_raw:
+            term_idx = np.asarray(term_idx, dtype=np.int64).ravel()
+            term_idx = np.intersect1d(term_idx, brain_idx, assume_unique=False)
+            term_activation_brain.append(term_idx)
+            term_idx_0 = term_idx - 1
+            if term_idx_0.size:
+                term_idx_0 = term_idx_0[(term_idx_0 >= 0) & (term_idx_0 < mask_data.size)]
+            term_activation_brain_0.append(term_idx_0)
+
+        # ---- 4) 计算每个 region 的激活分数 ----
+        region_ids = np.unique(fc_pairs)
+        region_ids = region_ids[region_ids != 0]
+        region_to_idx = {int(rid): i for i, rid in enumerate(region_ids)}
+        region_act = np.zeros((len(region_ids), len(term_activation_brain)), dtype=np.float32)
+        region_sizes = np.zeros(len(region_ids), dtype=np.int64)
+
+        for rid in region_ids:
+            r_idx = region_to_idx[int(rid)]
+            region_voxel_id_0 = np.flatnonzero(mapping_region == rid)
+            region_sizes[r_idx] = int(region_voxel_id_0.size)
+            if region_sizes[r_idx] == 0:
+                continue
+            region_mask_flat = np.zeros(mask_data.size, dtype=bool)
+            region_mask_flat[region_voxel_id_0] = True
+            for j, term_idx_0 in enumerate(term_activation_brain_0):
+                if term_idx_0.size == 0:
+                    region_act[r_idx, j] = 0.0
+                else:
+                    region_act[r_idx, j] = float(np.sum(region_mask_flat[term_idx_0]) / region_sizes[r_idx])
+
+        # ---- 5) FC 评分 ----
+        pair_idx = []
+        for a, b in fc_pairs:
+            if int(a) in region_to_idx and int(b) in region_to_idx:
+                pair_idx.append((region_to_idx[int(a)], region_to_idx[int(b)]))
+        pair_idx = np.asarray(pair_idx, dtype=np.int64)
+        if pair_idx.size == 0:
+            raise ValueError("fc_functional_enrichment: FC pairs not mapped to atlas regions.")
+
+        act_perc_f = float(act_perc)
+        term_means = np.zeros(len(term_activation_brain), dtype=np.float32)
+        for j in range(len(term_activation_brain)):
+            a_vals = region_act[pair_idx[:, 0], j]
+            b_vals = region_act[pair_idx[:, 1], j]
+            mask = (a_vals > act_perc_f) & (b_vals > act_perc_f)
+            scores = np.where(mask, (a_vals + b_vals) / 2.0, 0.0)
+            term_means[j] = float(np.mean(scores)) if scores.size else 0.0
+
+        # ---- 6) 置换检验（shuffle region activations） ----
+        do_permu = self._coerce_bool(permubot, default=False)
+        try:
+            permu_times_i = int(permu_times) if permu_times is not None else 0
+        except (TypeError, ValueError):
+            permu_times_i = 0
+
+        term_p = np.ones(len(term_activation_brain), dtype=np.float32)
+        if do_permu and permu_times_i > 0:
+            rng = np.random.default_rng()
+            permu_means = np.zeros((len(term_activation_brain), permu_times_i), dtype=np.float32)
+            for k in range(permu_times_i):
+                perm = rng.permutation(region_act.shape[0])
+                perm_act = region_act[perm, :]
+                for j in range(len(term_activation_brain)):
+                    a_vals = perm_act[pair_idx[:, 0], j]
+                    b_vals = perm_act[pair_idx[:, 1], j]
+                    mask = (a_vals > act_perc_f) & (b_vals > act_perc_f)
+                    scores = np.where(mask, (a_vals + b_vals) / 2.0, 0.0)
+                    permu_means[j, k] = float(np.mean(scores)) if scores.size else 0.0
+            term_p = np.mean(permu_means > term_means[:, None], axis=1)
+
+        terms = []
+        for j, name in enumerate(term_names):
+            entry = {
+                "term": name,
+                "term_index": j + 1,
+                "mean_score": float(term_means[j]),
+                "p_value": float(term_p[j]) if term_p is not None else 1.0,
+            }
+            terms.append(entry)
+
+        terms.sort(key=lambda x: x["p_value"])
+        if top_k_terms is not None:
+            try:
+                top_k = int(top_k_terms)
+            except (TypeError, ValueError):
+                top_k = None
+            if top_k and top_k > 0:
+                terms = terms[:top_k]
+
+        result = {
+            "_primary": True,
+            "analysis_type": "fc_functional_enrichment",
+            "atlas_used": atlas_name_l,
+            "mask_file": mask_file,
+            "act_perc": act_perc_f,
+            "fc_threshold": fc_threshold,
+            "permubot": do_permu,
+            "permu_times": permu_times_i if do_permu else None,
+            "fc_pairs": int(pair_idx.shape[0]),
+            "terms": terms,
+        }
+
+        if output_path:
+            os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            with open(output_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2, ensure_ascii=False)
+            self._log(
+                "fc_functional_enrichment",
+                f"Computed FC functional enrichment for {pair_idx.shape[0]} pairs. Saved to {output_path}",
+                result=result,
+            )
+        else:
+            self._log(
+                "fc_functional_enrichment",
+                f"Computed FC functional enrichment for {pair_idx.shape[0]} pairs.",
+                result=result,
+            )
+
+        return result
+
     def auto_annotate_static_map(
             self,
             source_file,

@@ -3,6 +3,10 @@ TASK_FAMILIES = [
     "static_lateralization",
     "matrix_small_world",
     "static_annotation",
+    "static_region_enrichment",
+    "static_gene_enrichment",
+    "matrix_fc_enrichment",
+    "static_gene_expression_map",
     "unknown",
     "static_small_world",
 ]
@@ -73,6 +77,133 @@ FAMILY_SLOT_SPECS = {
             "desc": "构图后做二值/稀疏化时使用的连接阈值",
         },
     },
+    "static_region_enrichment": {
+        "region_mode": {
+            "type": "string",
+            "required": False,
+            "default": "by_label",
+            "desc": "区域处理方式：by_label（每个 label 单独）或 all_nonzero（全非零合并）",
+        },
+        "top_k_terms": {
+            "type": "integer",
+            "required": False,
+            "default": 20,
+            "desc": "每个区域返回的最显著功能词条数量",
+        },
+        "permubot": {
+            "type": "boolean",
+            "required": False,
+            "default": False,
+            "desc": "是否执行置换检验",
+        },
+        "permu_mode": {
+            "type": "string",
+            "required": False,
+            "default": "random",
+            "desc": "置换方式：random（随机）或 contiguous（连续块）或 clusters（簇级）",
+        },
+        "permu_times": {
+            "type": "integer",
+            "required": False,
+            "default": 100,
+            "desc": "置换次数",
+        },
+    },
+    "static_gene_enrichment": {
+        "region_mode": {
+            "type": "string",
+            "required": False,
+            "default": "by_label",
+            "desc": "区域处理方式：by_label（每个 label 单独）或 all_nonzero（全非零合并）",
+        },
+        "roi_size": {
+            "type": "integer",
+            "required": False,
+            "default": 6,
+            "desc": "Allen ROI 球的尺寸（3/6/9mm）",
+        },
+        "sample_thres": {
+            "type": "integer",
+            "required": False,
+            "default": 5,
+            "desc": "至少多少 ROIs 映射到该区域才纳入分析",
+        },
+        "top_k_genes": {
+            "type": "integer",
+            "required": False,
+            "default": 50,
+            "desc": "每个区域输出的基因数量",
+        },
+        "permubot": {
+            "type": "boolean",
+            "required": False,
+            "default": False,
+            "desc": "是否执行置换检验",
+        },
+        "permu_mode": {
+            "type": "string",
+            "required": False,
+            "default": "exclude_self",
+            "desc": "置换方式：exclude_self 或 include_self",
+        },
+        "permu_times": {
+            "type": "integer",
+            "required": False,
+            "default": 100,
+            "desc": "置换次数",
+        },
+    },
+    "matrix_fc_enrichment": {
+        "act_perc": {
+            "type": "number",
+            "required": False,
+            "default": 0.0,
+            "desc": "FC 富集时，区域激活比例的阈值",
+        },
+        "fc_threshold": {
+            "type": "number",
+            "required": False,
+            "default": 0.0,
+            "desc": "从矩阵提取 FC 时的阈值（绝对值）",
+        },
+        "top_k_terms": {
+            "type": "integer",
+            "required": False,
+            "default": 20,
+            "desc": "返回的功能词条数量",
+        },
+        "permubot": {
+            "type": "boolean",
+            "required": False,
+            "default": False,
+            "desc": "是否执行置换检验",
+        },
+        "permu_times": {
+            "type": "integer",
+            "required": False,
+            "default": 100,
+            "desc": "置换次数",
+        },
+    },
+    "static_gene_expression_map": {
+        "gene_names": {
+            "type": "string",
+            "required": True,
+            "desc": "基因名称列表（用空格或逗号分隔）",
+        },
+        "roi_size": {
+            "type": "integer",
+            "required": False,
+            "default": 6,
+            "desc": "Allen ROI 球的尺寸（3/6/9mm）",
+        },
+        "smooth_sigma": {
+            "type": "number",
+            "required": False,
+            "default": 1.5,
+            "desc": "平滑核大小（sigma）",
+        },
+    },
 }
 
 
@@ -94,7 +225,11 @@ def _build_family_hint() -> str:
     lines.append("2) matrix_small_world: 已有功能/结构连接矩阵，计算图论小世界属性。")
     lines.append("3) static_annotation: 静态脑图，做自动图谱匹配与脑区注释（top-k 激活脑区）。")
     lines.append("4) static_small_world: 静态脑图（如 t 图/激活图/形态图），先做图谱分割→根据 ROI 数值构造形态学相似性网络→计算小世界指标。")
-    lines.append("5) unknown: 以上都不符合时使用。")
+    lines.append("5) static_region_enrichment: 静态脑图/簇图，做区域功能富集分析（类似 BAT 的区域富集）。")
+    lines.append("6) static_gene_enrichment: 静态脑图/簇图，做区域基因富集分析（Allen Brain 数据）。")
+    lines.append("7) matrix_fc_enrichment: 连接矩阵/FC 列表，做功能连接富集分析（BAT FC 功能富集）。")
+    lines.append("8) static_gene_expression_map: 静态基因表达可视化（基于 Allen ROI，生成连续表达图）。")
+    lines.append("9) unknown: 以上都不符合时使用。")
     lines.append("\n每个 family 需要的 slots 如下：")
 
     for fam, spec in FAMILY_SLOT_SPECS.items():
@@ -141,6 +276,18 @@ SLOT_DISPLAY_NAMES: Dict[str, str] = {
     "atlas_name": "使用的脑区图谱名称（例如：AAL、Schaefer 等）",
     "threshold": "做统计/激活判断时使用的阈值（例如：2.3 或 p<0.05 对应的 Z/T）",
     "top_k": "在结果中只保留前 N 个最显著的脑区（top-N 个 ROI 的个数）",
+    "region_mode": "区域处理方式（by_label / all_nonzero）",
+    "top_k_terms": "每个区域返回的最显著功能词条数量",
+    "permubot": "是否执行置换检验",
+    "permu_mode": "置换方式（random / contiguous / clusters 或 exclude_self / include_self）",
+    "permu_times": "置换次数",
+    "roi_size": "Allen ROI 球的尺寸（3/6/9mm）",
+    "sample_thres": "至少多少 ROIs 映射到该区域才纳入分析",
+    "top_k_genes": "每个区域输出的基因数量",
+    "act_perc": "FC 富集时，区域激活比例阈值",
+    "fc_threshold": "从矩阵提取 FC 时的阈值（绝对值）",
+    "gene_names": "基因名称列表（用空格或逗号分隔）",
+    "smooth_sigma": "平滑核大小（sigma）",
     # 以后要支持别的 family，就在这里继续补
 }
 

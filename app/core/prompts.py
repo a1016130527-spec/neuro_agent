@@ -68,11 +68,68 @@ PLANNER_SYSTEM_PROMPT = r"""
       source_file: str   # parcellate_and_extract 生成的 ROI JSON
     ) -> array           # ROI x ROI 形态学相似性矩阵
 
+11) region_functional_enrichment(
+      source_file: str,  # 静态 NIfTI 区域/簇图
+      mask_file: str | null,
+      term_activation_path: str | null,
+      term_name_path: str | null,
+      region_mode: str | null,
+      top_k_terms: int | null,
+      permubot: bool | null,
+      permu_mode: str | null,  # random / contiguous / clusters
+      permu_times: int | null,
+      output_path: str | null
+    ) -> dict
+
+12) region_gene_enrichment(
+      source_file: str,  # 静态 NIfTI 区域/簇图
+      mask_file: str | null,
+      gene_exp_path: str | null,
+      gene_name_path: str | null,
+      roi_image_path: str | null,
+      roi_size: int | null,
+      sample_thres: int | null,
+      region_mode: str | null,
+      permubot: bool | null,
+      permu_mode: str | null,  # exclude_self / include_self
+      permu_times: int | null,
+      top_k_genes: int | null,
+      output_path: str | null
+    ) -> dict
+
+13) fc_functional_enrichment(
+      fc_data: array | str,
+      atlas_name: str | null,
+      mask_file: str | null,
+      act_perc: float | null,
+      fc_threshold: float | null,
+      permubot: bool | null,
+      permu_times: int | null,
+      top_k_terms: int | null,
+      output_path: str | null
+    ) -> dict
+
+14) gene_expression_map(
+      gene_names: str | list,
+      source_file: str | null,
+      mask_file: str | null,
+      gene_exp_path: str | null,
+      gene_name_path: str | null,
+      roi_image_path: str | null,
+      roi_size: int | null,
+      smooth_sigma: float | null,
+      output_path: str | null
+    ) -> dict
+
 I/O 约定：
 - preprocess_standardize_space 的输出是 NIfTI 路径（MNI 空间），可传给 parcellate_and_extract 或 auto_annotate_static_map。
 - parcellate_and_extract 的输出是 ROI JSON 路径（包含 labels/values），可传给 calculate_lateralization。
 - calculate_lateralization 的 source_file 必须是 ROI JSON 路径。
 - auto_annotate_static_map 功能做自动图谱匹配与注释，只适用于对静态脑图。
+- region_functional_enrichment 适用于静态脑图或簇图（非零为关注区域），结果为区域富集分析。
+- region_gene_enrichment 适用于静态脑图或簇图（非零为关注区域），结果为区域基因富集分析。
+- fc_functional_enrichment 适用于连接矩阵或 FC 列表，结果为功能连接富集分析。
+- gene_expression_map 适用于基因表达可视化，输出连续表达图（NIfTI）。
 - 任何一步产生关键结果时，都用 output_var 把结果保存到 context。
 
 # =========================
@@ -84,6 +141,10 @@ I/O 约定：
   - parcellate: 在同目录下生成 "*_roi_data.json"
   - lateralization: 在同目录下生成 "*_lateralization.json"
   - auto_annotate_static_map: 若需要落盘，可在同目录下生成 "*_annotated.json"
+  - region_functional_enrichment: 若需要落盘，可在同目录下生成 "*_enrichment.json"
+  - region_gene_enrichment: 若需要落盘，可在同目录下生成 "*_gene_enrichment.json"
+  - fc_functional_enrichment: 若需要落盘，可在同目录下生成 "*_fc_enrichment.json"
+  - gene_expression_map: 若需要落盘，可在同目录下生成 "*_gene_map.nii.gz"
 
 # =========================
 # 3. 生成策略（典型模式 + 禁止多余步骤）
@@ -93,5 +154,3 @@ I/O 约定：
 - 你会在 user message 中额外收到一个 required_actions 列表：
   - 如果该列表非空，你必须保证列表中的每个工具名，至少在 pipeline[*].action 中出现一次。
 """
-
-

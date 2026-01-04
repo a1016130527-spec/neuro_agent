@@ -7,7 +7,7 @@ from fastapi import APIRouter, UploadFile, File, Form, Query, HTTPException
 from fastapi.responses import StreamingResponse, HTMLResponse, FileResponse, JSONResponse
 
 
-from app.config import UPLOAD_DIR, MODEL_NAME
+from app.config import UPLOAD_DIR, MODEL_NAME, BAT_GENE_NAMES
 from app.core.utils import NumpyEncoder
 import shutil
 from app.core.toolbox import toolbox
@@ -140,15 +140,18 @@ async def analyze_endpoint(
     # 3. 定义流式生成器 (🔥 重点修改这里)
     async def event_generator():
         plan_json = None
-        
+
         # --- A. 运行 Planner ---
         print("🧠 [Planner] Starting...")
         async for chunk in planner_agent(query, inspection_report):
             if chunk["type"] == "planner_finish":
                 plan_json = chunk["plan"]
-            
+
             # 🔥 修正 1: 添加 data: 前缀
             yield f"data: {json.dumps(chunk, cls=NeuroJSONEncoder)}\n\n"
+            # 发送心跳，尽量减少中间层缓冲
+            yield ":\n\n"
+            await asyncio.sleep(0)
 
         # --- B. 决策执行 ---
         if plan_json:
@@ -157,10 +160,12 @@ async def analyze_endpoint(
 
             # 情况 1: 纯问答
             if not pipeline and direct_response:
-                 final_res = {"type": "executer_finish", "final_results": {"answer": direct_response}}
-                 # 🔥 修正 2: 添加 data: 前缀
-                 yield f"data: {json.dumps(final_res, cls=NeuroJSONEncoder)}\n\n"
-            
+                final_res = {"type": "executer_finish", "final_results": {"answer": direct_response}}
+                # 🔥 修正 2: 添加 data: 前缀
+                yield f"data: {json.dumps(final_res, cls=NeuroJSONEncoder)}\n\n"
+                yield ":\n\n"
+                await asyncio.sleep(0)
+
             # 情况 2: 有 Pipeline，启动 Executer
             elif pipeline:
                 target_file = inspection_report.get("path")
@@ -168,19 +173,35 @@ async def analyze_endpoint(
                 async for exec_chunk in executer_agent(plan_json, target_file):
                     # 🔥 修正 3: 添加 data: 前缀
                     yield f"data: {json.dumps(exec_chunk, cls=NeuroJSONEncoder)}\n\n"
+                    yield ":\n\n"
+                    await asyncio.sleep(0)
             else:
                 err_msg = {"type": "error", "message": "No pipeline generated."}
                 # 🔥 修正 4: 添加 data: 前缀
                 yield f"data: {json.dumps(err_msg, cls=NeuroJSONEncoder)}\n\n"
-        
+                yield ":\n\n"
+                await asyncio.sleep(0)
+
         # 可选：发送结束信号 (虽然前端目前的逻辑不需要，但符合 SSE 规范)
         yield "data: [DONE]\n\n"
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    response = StreamingResponse(event_generator(), media_type="text/event-stream")
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Connection"] = "keep-alive"
+    response.headers["X-Accel-Buffering"] = "no"
+    return response
 
 @router.get("/info")
 async def get_sys_info():
     return {"model_name": MODEL_NAME}
+
+@router.get("/genes")
+async def get_gene_names():
+    try:
+        names = toolbox._load_gene_names(str(BAT_GENE_NAMES))
+    except Exception:
+        names = []
+    return {"genes": names}
 
 @router.get("/")
 async def read_index():

@@ -12,6 +12,7 @@ async def executer_agent(plan_json, file_path):
     修复了 Context 变量替换被覆盖的问题，并整合了自动路径寻址。
     """
     print("⚙️ [Executer] Stream Starting...")
+    yield {"type": "executer_log", "content": "⚙️ [Executer] Stream Starting..."}
     
     # 1. 重置日志，确保不包含上一次请求的残留
     toolbox.trace_log = [] 
@@ -67,10 +68,14 @@ async def executer_agent(plan_json, file_path):
                 # 打印路径修正日志 (仅当路径发生变化时)
                 for k, v in resolved_args.items():
                     if isinstance(v, str) and real_args.get(k) != v:
-                        print(f"🔄 [Executer] Path resolved: '{real_args[k]}' -> '{v}'")
+                        msg = f"🔄 [Executer] Path resolved: '{real_args[k]}' -> '{v}'"
+                        print(msg)
+                        yield {"type": "executer_log", "content": msg}
                 real_args = resolved_args
             except Exception as e:
-                print(f"⚠️ [Executer] Path resolution warning: {e}")
+                msg = f"⚠️ [Executer] Path resolution warning: {e}"
+                print(msg)
+                yield {"type": "executer_log", "content": msg}
 
             # 3. 保持原有的 source_file 注入逻辑 (更严格：只对特定动作自动注入)
             NEED_UPLOAD_SOURCE = {
@@ -129,7 +134,9 @@ async def executer_agent(plan_json, file_path):
 
                 except TypeError as e:
                     if 'source_file' in real_args:
-                        print(f"⚠️ [Executer] TypeError encountered, retrying without 'source_file'. Error: {e}")
+                        msg = f"⚠️ [Executer] TypeError encountered, retrying without 'source_file'. Error: {e}"
+                        print(msg)
+                        yield {"type": "executer_log", "content": msg}
                         del real_args['source_file']
                         result = func(**real_args)
                     else:
@@ -139,11 +146,15 @@ async def executer_agent(plan_json, file_path):
                 if output_var:
                     save_key = output_var
                     context[save_key] = result
-                    print(f"💾 [Executer] Result saved to variable: {save_key}")
+                    msg = f"💾 [Executer] Result saved to variable: {save_key}"
+                    print(msg)
+                    yield {"type": "executer_log", "content": msg}
                 else:
                     save_key = f"step{step['step']}_{action}"
                     context[save_key] = result
-                    print(f"💾 [Executer] Auto-saved result to variable: {save_key}")
+                    msg = f"💾 [Executer] Auto-saved result to variable: {save_key}"
+                    print(msg)
+                    yield {"type": "executer_log", "content": msg}
 
                 # ===== 通用主结果注册逻辑（不关心是哪一个 action） =====
                 if isinstance(result, dict) and result.get("_primary") is True:
@@ -152,11 +163,23 @@ async def executer_agent(plan_json, file_path):
                     primary.pop("_primary", None)
                     context["primary_result"] = primary
                     context["primary_result_key"] = save_key
-                    print(f"⭐ [Executer] Registered primary_result from step {step['step']} ({action}) → key='{save_key}'")
+                    msg = f"⭐ [Executer] Registered primary_result from step {step['step']} ({action}) → key='{save_key}'"
+                    print(msg)
+                    yield {"type": "executer_log", "content": msg}
                     last_output_key = save_key
                     # 把不以 generate_ 开头的 action 视为“核心计算步骤”
                     if not action.startswith("generate_"):
                         last_core_output_key = save_key
+                    if action == "gene_expression_map":
+                        gene_url = result.get("gene_map_url")
+                        if gene_url:
+                            yield {
+                                "type": "gene_map_update",
+                                "payload": {
+                                    "map_url": gene_url,
+                                    "genes": result.get("genes") or [],
+                                },
+                            }
                 # ===== ✅ 新增：把 ROI 标红信息发给前端（roi_update）=====
                 try:
                     if action == "calculate_lateralization":
@@ -195,7 +218,9 @@ async def executer_agent(plan_json, file_path):
         # 循环结束后：Evaluator 集成逻辑 (已增强)
         # =========================================================
     
-        print("\n🔎 [Executer] Calling Evaluator...")
+        msg = "🔎 [Executer] Calling Evaluator..."
+        print("\n" + msg)
+        yield {"type": "executer_log", "content": msg}
         # 1. 运行评估器
         insights = evaluator_agent(toolbox.trace_log)
         print(f"💡 [Debug] Insights generated: {len(insights)}")

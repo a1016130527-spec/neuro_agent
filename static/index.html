@@ -138,6 +138,7 @@
                     <i class="fa-solid fa-chart-bar mr-2"></i>Results
                 </h3>
                 <div class="flex-1 bg-slate-950 rounded p-2 relative flex items-center justify-center overflow-hidden">
+                    <div id="geneTags" class="absolute top-2 left-2 flex flex-wrap gap-1 text-[10px] text-red-300 z-20 hidden"></div>
                     <canvas id="chartCanvas" class="max-h-full max-w-full"></canvas>
                     <div id="textResult"
                          class="absolute inset-0 p-4 overflow-auto text-xs text-green-400 font-mono hidden bg-black/80"></div>
@@ -229,6 +230,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const plannerOutputEl   = document.getElementById('planner-output');
   const executerOutputEl  = document.getElementById('executer-output');
   const textResultEl      = document.getElementById('textResult');
+  const geneTagsEl        = document.getElementById('geneTags');
 
   const timelineDrawer  = document.getElementById('timelineDrawer');
   const drawerOverlay   = document.getElementById('drawerOverlay');
@@ -246,6 +248,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   nv.onError = (err) => {
     appendExecLog(`Niivue error: ${err && err.message ? err.message : String(err)}`);
   };
+
+  let selectedGenes = [];
+
+  function updateGeneTags(genes) {
+    if (!geneTagsEl) return;
+    const list = Array.isArray(genes) ? genes : [];
+    if (list.length === 0) {
+      geneTagsEl.classList.add('hidden');
+      geneTagsEl.innerHTML = '';
+      return;
+    }
+    geneTagsEl.innerHTML = list.map(g => `<span class="px-2 py-0.5 rounded bg-red-900/60 border border-red-700">${g}</span>`).join('');
+    geneTagsEl.classList.remove('hidden');
+  }
+
 
   // ===== 抽屉 =====
   function openDrawer() {
@@ -493,6 +510,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     return { overlayIndex: 0, mode: 'nv.loadFromFile(last resort)' };
   }
 
+  async function addOverlayVolumeFromUrl(url, logFn) {
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const name = url.split('/').pop() || 'gene_map.nii.gz';
+      const file = new File([blob], name, { type: 'application/octet-stream' });
+      return await addOverlayVolumeFromFile(file, logFn);
+    } catch (e) {
+      logFn?.(`❌ 基因表达图加载失败：${e && e.message ? e.message : e}`);
+      throw e;
+    }
+  }
+
   async function loadTemplatePlusOverlay(file) {
     await ensureTemplateLoaded();
 
@@ -713,6 +744,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     plannerOutputEl.innerText = '';
     executerOutputEl.innerText = '';
     plannerBuffer = '';
+    selectedGenes = [];
+    updateGeneTags([]);
 
     // ✅ 不主动 clearRoiMaskOverlay：因为这次分析可能要重新标红（收到 roi_update 会自动替换）
 
@@ -738,12 +771,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
+        buffer = buffer.replace(/\r\n/g, '\n');
         const chunks = buffer.split('\n\n');
         buffer = chunks.pop();
 
         for (const chunk of chunks) {
-          if (!chunk.startsWith('data: ')) continue;
-          const jsonStr = chunk.slice(6);
+          if (!chunk.startsWith('data:')) continue;
+          const jsonStr = chunk.startsWith('data: ') ? chunk.slice(6) : chunk.slice(5);
           if (jsonStr.trim() === '[DONE]') break;
 
           try {
@@ -782,14 +816,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
     }
     else if (msg.type === 'planner_finish') {
+      let planObj = null;
       try {
-        const fullJson = JSON.parse(plannerBuffer);
-        const cleanOutput = { pipeline: fullJson.pipeline };
-        plannerOutputEl.innerText = JSON.stringify(cleanOutput, null, 2);
-        plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated.</span>';
+        if (plannerBuffer && plannerBuffer.trim().length > 0) {
+          planObj = JSON.parse(plannerBuffer);
+        }
       } catch (e) {
         console.warn('JSON Parse warning', e);
-        plannerOutputEl.innerText += '\n\n✅ Plan Generated (Raw).';
+      }
+
+      if (!planObj && msg.plan) {
+        planObj = msg.plan;
+      }
+
+      if (planObj && planObj.pipeline) {
+        const cleanOutput = { pipeline: planObj.pipeline };
+        plannerOutputEl.innerText = JSON.stringify(cleanOutput, null, 2);
+        plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated.</span>';
+      } else {
+        plannerOutputEl.innerText = plannerBuffer || 'Plan Generated.';
+        plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated (Raw).</span>';
       }
     }
     else if (msg.type === 'executer_log') {
@@ -833,6 +879,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       const url = `/roi_mask?atlas=${encodeURIComponent(atlas)}&ids=${encodeURIComponent(ids)}`;
       applyRoiMaskOverlay(url, roiName)
         .catch(e => appendExecLog(`❌ ROI 标红失败：${e && e.message ? e.message : e}`));
+    }
+    else if (msg.type === "gene_map_update") {
+      const mapUrl = msg.payload?.map_url;
+      const genes = msg.payload?.genes || [];
+      if (genes.length) updateGeneTags(genes);
+      if (!mapUrl) {
+        appendExecLog('⚠️ gene_map_update 缺少 map_url，已忽略。');
+        return;
+      }
+      addOverlayVolumeFromUrl(mapUrl, appendExecLog)
+        .then(({ overlayIndex }) => {
+          try {
+            if (overlayIndex > 0 && nv.volumes && nv.volumes[overlayIndex]) {
+              nv.volumes[overlayIndex].opacity = 0.7;
+              nv.volumes[overlayIndex].colormap = 'hot';
+              nv.autoCalMinMax?.(overlayIndex);
+            }
+          } catch {}
+          try { nv.updateGLVolume?.(); } catch {}
+          try { nv.drawScene?.(); } catch {}
+          appendExecLog(`✅ 基因表达图已叠加: ${mapUrl}`);
+        })
+        .catch(() => {});
     }
   }
 

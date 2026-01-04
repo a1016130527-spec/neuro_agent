@@ -39,3 +39,14 @@ RESOURCE_DIR = BASE_DIR / "resources"
 AAL_ANNOTATIONS_ZH = RESOURCE_DIR / "aal_annotations_zh.json"
 # Schaefer 100 ROI（7 networks）的注释表（模板）
 SCHAEFER_100_7NET_ANNOTATIONS = RESOURCE_DIR / "schaefer_annotations_zh.json"
+
+# BAT V1.1 enrichment resources
+BAT_DIR = BASE_DIR / "BAT_V1.1"
+BAT_TERM_ACTIVATION = BAT_DIR / "term_activation_217_111.mat"
+BAT_TERM_NAME = BAT_DIR / "term_name.mat"
+BAT_BRAIN_MASK = BAT_DIR / "test_image" / "Reslice_BrainMask_05_91x109x91.img"
+BAT_GENE_EXP = BAT_DIR / "geneexp_normalized_arraged.mat"
+BAT_GENE_NAMES = BAT_DIR / "genenames.mat"
+BAT_ROI_IMAGE_3MM = BAT_DIR / "roi_image_3mm.mat"
+BAT_ROI_IMAGE_6MM = BAT_DIR / "roi_image_6mm.mat"
+BAT_ROI_IMAGE_9MM = BAT_DIR / "roi_image_9mm.mat"

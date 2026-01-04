@@ -229,11 +229,188 @@ STATIC_AUTO_ANNOT_TEMPLATE: Dict[str, Any] = {
     ],
 }
 
+STATIC_REGION_ENRICHMENT_TEMPLATE: Dict[str, Any] = {
+    "id": "static_region_enrichment",
+    "branch": "branch_static_map",
+    "pipeline": [
+        {
+            "step": 1,
+            "action": "inspect_data",
+            "parameters": {
+                "file_path": "{input_path}"
+            },
+            "output_var": "inspect_result"
+        },
+        {
+            "step": 2,
+            "action": "preprocess_standardize_space",
+            "parameters": {
+                "source_file": "{input_path}",
+                "output_path": "{dir}/{stem}_mni.nii.gz"
+            },
+            "output_var": "mni_data"
+        },
+        {
+            "step": 3,
+            "action": "region_functional_enrichment",
+            "parameters": {
+                "source_file": "{dir}/{stem}_mni.nii.gz",
+                "region_mode": "{region_mode}",
+                "top_k_terms": "{top_k_terms}",
+                "permubot": "{permubot}",
+                "permu_mode": "{permu_mode}",
+                "permu_times": "{permu_times}",
+                "output_path": "{dir}/{stem}_enrichment.json"
+            },
+            "output_var": "enrichment_result"
+        },
+        {
+            "step": 4,
+            "action": "generate_report",
+            "parameters": {
+                "data": "enrichment_result"
+            },
+            "output_var": "report"
+        }
+    ],
+}
+
+STATIC_GENE_ENRICHMENT_TEMPLATE: Dict[str, Any] = {
+    "id": "static_gene_enrichment",
+    "branch": "branch_static_map",
+    "pipeline": [
+        {
+            "step": 1,
+            "action": "inspect_data",
+            "parameters": {
+                "file_path": "{input_path}"
+            },
+            "output_var": "inspect_result"
+        },
+        {
+            "step": 2,
+            "action": "preprocess_standardize_space",
+            "parameters": {
+                "source_file": "{input_path}",
+                "output_path": "{dir}/{stem}_mni.nii.gz"
+            },
+            "output_var": "mni_data"
+        },
+        {
+            "step": 3,
+            "action": "region_gene_enrichment",
+            "parameters": {
+                "source_file": "{dir}/{stem}_mni.nii.gz",
+                "region_mode": "{region_mode}",
+                "roi_size": "{roi_size}",
+                "sample_thres": "{sample_thres}",
+                "top_k_genes": "{top_k_genes}",
+                "permubot": "{permubot}",
+                "permu_mode": "{permu_mode}",
+                "permu_times": "{permu_times}",
+                "output_path": "{dir}/{stem}_gene_enrichment.json"
+            },
+            "output_var": "gene_enrichment_result"
+        },
+        {
+            "step": 4,
+            "action": "generate_report",
+            "parameters": {
+                "data": "gene_enrichment_result"
+            },
+            "output_var": "report"
+        }
+    ],
+}
+
+MATRIX_FC_ENRICHMENT_TEMPLATE: Dict[str, Any] = {
+    "id": "matrix_fc_enrichment",
+    "branch": "branch_matrix",
+    "pipeline": [
+        {
+            "step": 1,
+            "action": "inspect_data",
+            "parameters": {
+                "file_path": "{input_path}"
+            },
+            "output_var": "inspect_result"
+        },
+        {
+            "step": 2,
+            "action": "load_connectivity_matrix",
+            "parameters": {
+                "file": "{input_path}"
+            },
+            "output_var": "conn_matrix"
+        },
+        {
+            "step": 3,
+            "action": "fc_functional_enrichment",
+            "parameters": {
+                "fc_data": "conn_matrix",
+                "act_perc": "{act_perc}",
+                "fc_threshold": "{fc_threshold}",
+                "permubot": "{permubot}",
+                "permu_times": "{permu_times}",
+                "top_k_terms": "{top_k_terms}",
+                "output_path": "{dir}/{stem}_fc_enrichment.json"
+            },
+            "output_var": "fc_enrichment_result"
+        },
+        {
+            "step": 4,
+            "action": "generate_report",
+            "parameters": {
+                "data": "fc_enrichment_result"
+            },
+            "output_var": "report"
+        }
+    ],
+}
+
+STATIC_GENE_EXPRESSION_MAP_TEMPLATE: Dict[str, Any] = {
+    "id": "static_gene_expression_map",
+    "branch": "branch_static_map",
+    "pipeline": [
+        {
+            "step": 1,
+            "action": "inspect_data",
+            "parameters": {
+                "file_path": "{input_path}"
+            },
+            "output_var": "inspect_result"
+        },
+        {
+            "step": 2,
+            "action": "gene_expression_map",
+            "parameters": {
+                "gene_names": "{gene_names}",
+                "roi_size": "{roi_size}",
+                "smooth_sigma": "{smooth_sigma}",
+                "output_path": "{dir}/{stem}_gene_map.nii.gz"
+            },
+            "output_var": "gene_map_result"
+        },
+        {
+            "step": 3,
+            "action": "generate_report",
+            "parameters": {
+                "data": "gene_map_result"
+            },
+            "output_var": "report"
+        }
+    ],
+}
+
 TASK_TEMPLATES: Dict[str, Dict[str, Any]] = {
     "static_lateralization": STATIC_LI_TEMPLATE,
     "static_annotation": STATIC_AUTO_ANNOT_TEMPLATE,
     "matrix_small_world": MATRIX_SMALL_WORLD_TEMPLATE,
     "static_small_world": STATIC_SMALL_WORLD_TEMPLATE,   # 新增
+    "static_region_enrichment": STATIC_REGION_ENRICHMENT_TEMPLATE,
+    "static_gene_enrichment": STATIC_GENE_ENRICHMENT_TEMPLATE,
+    "matrix_fc_enrichment": MATRIX_FC_ENRICHMENT_TEMPLATE,
+    "static_gene_expression_map": STATIC_GENE_EXPRESSION_MAP_TEMPLATE,
 }
 
 TEMPLATES: List[Dict[str, Any]] = [
@@ -241,6 +418,10 @@ TEMPLATES: List[Dict[str, Any]] = [
     STATIC_AUTO_ANNOT_TEMPLATE,
     MATRIX_SMALL_WORLD_TEMPLATE,
     STATIC_SMALL_WORLD_TEMPLATE,                         # 新增
+    STATIC_REGION_ENRICHMENT_TEMPLATE,
+    STATIC_GENE_ENRICHMENT_TEMPLATE,
+    MATRIX_FC_ENRICHMENT_TEMPLATE,
+    STATIC_GENE_EXPRESSION_MAP_TEMPLATE,
 ]
 
 # 每个 slot 的“人类可读含义”，仅用在二次验证的 prompt 里
@@ -249,6 +430,18 @@ SLOT_DISPLAY_NAMES = {
     "atlas_name": "使用的脑区图谱名称（例如：AAL、Schaefer 等）",
     "threshold": "做统计/激活判断时使用的阈值（例如：2.3 或 p<0.05 对应的 Z/T）",
     "top_k": "在结果中只保留前 N 个最显著的脑区（top-N 个 ROI 的个数）",
+    "region_mode": "区域处理方式（by_label / all_nonzero）",
+    "top_k_terms": "每个区域返回的最显著功能词条数量",
+    "permubot": "是否执行置换检验",
+    "permu_mode": "置换方式（random / contiguous / clusters）",
+    "permu_times": "置换次数",
+    "roi_size": "Allen ROI 球的尺寸（3/6/9mm）",
+    "sample_thres": "至少多少 ROIs 映射到该区域才纳入分析",
+    "top_k_genes": "每个区域输出的基因数量",
+    "act_perc": "FC 富集时，区域激活比例阈值",
+    "fc_threshold": "从矩阵提取 FC 时的阈值（绝对值）",
+    "gene_names": "基因名称列表（用空格或逗号分隔）",
+    "smooth_sigma": "平滑核大小（sigma）",
     # 以后可以继续加，比如 matrix_small_world 的 graph_type / weighted 等
 }
 
@@ -299,6 +492,32 @@ def extract_slots_for_template(template_id: str, query: str) -> Dict[str, Any]:
                 slots["threshold"] = float(m.group(0))
             except Exception:
                 pass
+    elif template_id == "static_region_enrichment":
+        if "合并" in query or "all_nonzero" in q_lower:
+            slots["region_mode"] = "all_nonzero"
+    elif template_id == "static_gene_enrichment":
+        if "合并" in query or "all_nonzero" in q_lower:
+            slots["region_mode"] = "all_nonzero"
+        if "3mm" in q_lower:
+            slots["roi_size"] = 3
+        elif "9mm" in q_lower:
+            slots["roi_size"] = 9
+        elif "6mm" in q_lower:
+            slots["roi_size"] = 6
+    elif template_id == "matrix_fc_enrichment":
+        m = re.search(r"0\.\d+", q_lower)
+        if m:
+            try:
+                slots["fc_threshold"] = float(m.group(0))
+            except Exception:
+                pass
+    elif template_id == "static_gene_expression_map":
+        m = re.search(r"0\.\d+", q_lower)
+        if m:
+            try:
+                slots["smooth_sigma"] = float(m.group(0))
+            except Exception:
+                pass
 
     return slots
 
@@ -339,6 +558,18 @@ def instantiate_template(
     ctx.setdefault("roi_name", "Hippocampus")
     ctx.setdefault("threshold", 0.2)
     ctx.setdefault("top_k", 10)
+    ctx.setdefault("region_mode", "by_label")
+    ctx.setdefault("top_k_terms", 20)
+    ctx.setdefault("permubot", False)
+    ctx.setdefault("permu_mode", "random")
+    ctx.setdefault("permu_times", 100)
+    ctx.setdefault("roi_size", 6)
+    ctx.setdefault("sample_thres", 5)
+    ctx.setdefault("top_k_genes", 50)
+    ctx.setdefault("act_perc", 0.0)
+    ctx.setdefault("fc_threshold", 0.0)
+    ctx.setdefault("gene_names", "")
+    ctx.setdefault("smooth_sigma", 1.5)
 
     # 3. 替换 parameters
     for step in pipeline:
@@ -758,6 +989,14 @@ async def planner_agent(query: str, inspection_report: dict):
         tpl = STATIC_AUTO_ANNOT_TEMPLATE
     elif branch == "branch_static_map" and task_family == "static_small_world":
         tpl = STATIC_SMALL_WORLD_TEMPLATE   
+    elif branch == "branch_static_map" and task_family == "static_region_enrichment":
+        tpl = STATIC_REGION_ENRICHMENT_TEMPLATE
+    elif branch == "branch_static_map" and task_family == "static_gene_enrichment":
+        tpl = STATIC_GENE_ENRICHMENT_TEMPLATE
+    elif branch == "branch_static_map" and task_family == "static_gene_expression_map":
+        tpl = STATIC_GENE_EXPRESSION_MAP_TEMPLATE
+    elif branch == "branch_matrix" and task_family == "matrix_fc_enrichment":
+        tpl = MATRIX_FC_ENRICHMENT_TEMPLATE
     elif branch == "branch_matrix" and task_family == "matrix_small_world":
         tpl = MATRIX_SMALL_WORLD_TEMPLATE
 
@@ -798,8 +1037,10 @@ async def planner_agent(query: str, inspection_report: dict):
             return True
         if tf == "matrix_small_world":
             return br == "branch_matrix"
-        if tf in ("static_lateralization", "static_annotation"):
+        if tf in ("static_lateralization", "static_annotation", "static_region_enrichment", "static_gene_enrichment", "static_gene_expression_map", "static_small_world"):
             return br == "branch_static_map"
+        if tf == "matrix_fc_enrichment":
+            return br == "branch_matrix"
         return True  # other 或 其它未知情况，先放行
   
 
