@@ -14,19 +14,51 @@ from app.agents.planner import planner_agent
 from app.agents.executer import executer_agent
 
 
-async def run_one(query: str, file_path: str):
+def _dump_json(path: str, obj):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=2, ensure_ascii=False)
+
+
+async def run_one(query: str, file_path: str, out_dir: str, name: str):
     inspection_report = toolbox.inspect_data(file_path)
     plan_json = None
-    async for chunk in planner_agent(query, inspection_report):
-        if chunk.get("type") == "planner_finish":
-            plan_json = chunk.get("plan")
+    last_planner_chunk = None
+    try:
+        async for chunk in planner_agent(query, inspection_report):
+            last_planner_chunk = chunk
+            if chunk.get("type") == "planner_finish":
+                plan_json = chunk.get("plan")
+    except Exception as e:
+        _dump_json(
+            os.path.join(out_dir, f"{name}_planner_error.json"),
+            {"error": str(e), "last_chunk": last_planner_chunk},
+        )
+        return {"status": "planner_error", "message": str(e)}
+
     if not plan_json:
         return {"status": "planner_failed", "message": "no plan returned"}
+    _dump_json(os.path.join(out_dir, f"{name}_plan.json"), plan_json)
 
     final = None
-    async for exec_chunk in executer_agent(plan_json, file_path):
-        if exec_chunk.get("type") == "executer_finish":
-            final = exec_chunk.get("final_results")
+    last_exec_chunk = None
+    try:
+        async for exec_chunk in executer_agent(plan_json, file_path):
+            last_exec_chunk = exec_chunk
+            if exec_chunk.get("type") == "error":
+                _dump_json(
+                    os.path.join(out_dir, f"{name}_executer_error.json"),
+                    {"error": exec_chunk.get("message"), "chunk": last_exec_chunk},
+                )
+                return {"status": "executer_error", "message": exec_chunk.get("message")}
+            if exec_chunk.get("type") == "executer_finish":
+                final = exec_chunk.get("final_results")
+    except Exception as e:
+        _dump_json(
+            os.path.join(out_dir, f"{name}_executer_error.json"),
+            {"error": str(e), "last_chunk": last_exec_chunk},
+        )
+        return {"status": "executer_error", "message": str(e)}
+
     if not final:
         return {"status": "executer_failed", "message": "no final results"}
 
@@ -94,7 +126,7 @@ async def main():
         )
 
         try:
-            out = await run_one(query, dummy_file)
+            out = await run_one(query, dummy_file, out_dir, name)
             if out.get("status") != "ok":
                 entry["status"] = out.get("status")
                 entry["message"] = out.get("message", "")
@@ -122,6 +154,8 @@ async def main():
         "planner_failed": sum(1 for r in results if r["status"] == "planner_failed"),
         "executer_failed": sum(1 for r in results if r["status"] == "executer_failed"),
         "no_primary_result": sum(1 for r in results if r["status"] == "no_primary_result"),
+        "planner_error": sum(1 for r in results if r["status"] == "planner_error"),
+        "executer_error": sum(1 for r in results if r["status"] == "executer_error"),
         "error": sum(1 for r in results if r["status"] == "error"),
         "cache_dir": str(NEUROMAPS_CACHE_DIR),
     }
