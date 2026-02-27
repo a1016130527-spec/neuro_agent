@@ -16,3 +16,26 @@ temp_data/
 
 # 忽略 VS Code 设置 (可选)
 .vscode/
+
+# 测试与本地 CI 产物
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+# big dirs (stored outside repo)
+model_weights/
+data/
+temp_data/
+BAT_V1.1/
+.venv/
+unsloth_env/
+
+# migrated backups
+*.__migrated__*
+.venv.__migrated__*
+unsloth_env.__migrated__*
+
+# cache
+__pycache__/
+*.pyc
