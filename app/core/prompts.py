@@ -25,7 +25,7 @@ PLANNER_SYSTEM_PROMPT = r"""
 2) preprocess_standardize_space(
      source_file: str,
      output_path: str | None
-   ) -> str        # 返回 MNI NIfTI 路径
+   ) -> str        # 返回 MNI NIfTI 路径（CIFTI/GIfTI 会先投影到体素空间）
 
 3) parcellate_and_extract(
      source_file: str,
@@ -121,8 +121,37 @@ PLANNER_SYSTEM_PROMPT = r"""
       output_path: str | null
     ) -> dict
 
+15) receptor_gene_colocalization(
+      receptor_map_path: str | null,
+      receptor_name: str | null,
+      receptor_space: str | null,
+      neuromaps_cache_dir: str | null,
+      gene_names: str | list,
+      gene_map_path: str | null,
+      gene_map_output_path: str | null,
+      mask_file: str | null,
+      roi_size: int | null,
+      smooth_sigma: float | null,
+      method: str | null,           # pearson / spearman
+      null_method: str | null,      # shuffle / none
+      permu_times: int | null,
+      output_path: str | null
+    ) -> dict
+
+16) gene_expression_decoding(
+      source_file: str,
+      mask_file: str | null,
+      gene_exp_path: str | null,
+      gene_name_path: str | null,
+      roi_image_path: str | null,
+      roi_size: int | null,
+      method: str | null,           # pearson / spearman
+      top_k_genes: int | null,
+      output_path: str | null
+    ) -> dict
+
 I/O 约定：
-- preprocess_standardize_space 的输出是 NIfTI 路径（MNI 空间），可传给 parcellate_and_extract 或 auto_annotate_static_map。
+- preprocess_standardize_space 的输出是 NIfTI 路径（MNI 空间），可传给 parcellate_and_extract 或 auto_annotate_static_map。CIFTI/GIfTI 会先投影到体素空间再输出。
 - parcellate_and_extract 的输出是 ROI JSON 路径（包含 labels/values），可传给 calculate_lateralization。
 - calculate_lateralization 的 source_file 必须是 ROI JSON 路径。
 - auto_annotate_static_map 功能做自动图谱匹配与注释，只适用于对静态脑图。
@@ -130,6 +159,8 @@ I/O 约定：
 - region_gene_enrichment 适用于静态脑图或簇图（非零为关注区域），结果为区域基因富集分析。
 - fc_functional_enrichment 适用于连接矩阵或 FC 列表，结果为功能连接富集分析。
 - gene_expression_map 适用于基因表达可视化，输出连续表达图（NIfTI）。
+- receptor_gene_colocalization 适用于受体密度图与基因表达图的空间共定位分析（相关性 + 置换检验）。
+- gene_expression_decoding 适用于将静态脑图与全基因表达模式做空间相关，输出最相似基因列表。
 - 任何一步产生关键结果时，都用 output_var 把结果保存到 context。
 
 # =========================
@@ -143,8 +174,10 @@ I/O 约定：
   - auto_annotate_static_map: 若需要落盘，可在同目录下生成 "*_annotated.json"
   - region_functional_enrichment: 若需要落盘，可在同目录下生成 "*_enrichment.json"
   - region_gene_enrichment: 若需要落盘，可在同目录下生成 "*_gene_enrichment.json"
-  - fc_functional_enrichment: 若需要落盘，可在同目录下生成 "*_fc_enrichment.json"
-  - gene_expression_map: 若需要落盘，可在同目录下生成 "*_gene_map.nii.gz"
+- fc_functional_enrichment: 若需要落盘，可在同目录下生成 "*_fc_enrichment.json"
+- gene_expression_map: 若需要落盘，可在同目录下生成 "*_gene_map.nii.gz"
+- receptor_gene_colocalization: 若需要落盘，可在同目录下生成 "*_receptor_gene_coloc.json"（基因图输出用 "*_gene_map.nii.gz"）
+- gene_expression_decoding: 若需要落盘，可在同目录下生成 "*_gene_decoding.json"
 
 # =========================
 # 3. 生成策略（典型模式 + 禁止多余步骤）

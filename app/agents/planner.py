@@ -1,5 +1,6 @@
 # app/agents/planner.py
 import traceback
+import asyncio
 import json
 import os
 import re
@@ -53,7 +54,7 @@ STATIC_LI_TEMPLATE: Dict[str, Any] = {
             "step": 4,
             "action": "calculate_lateralization",
             "parameters": {
-                "source_file": "{dir}/{stem}_roi_data.json",
+                "source_file": "roi_data",
                 "roi_name": "{roi_name}",
                 "output_path": "{dir}/{stem}_lateralization.json"
             },
@@ -402,6 +403,93 @@ STATIC_GENE_EXPRESSION_MAP_TEMPLATE: Dict[str, Any] = {
     ],
 }
 
+STATIC_GENE_EXPRESSION_DECODING_TEMPLATE: Dict[str, Any] = {
+    "id": "static_gene_expression_decoding",
+    "branch": "branch_static_map",
+    "pipeline": [
+        {
+            "step": 1,
+            "action": "inspect_data",
+            "parameters": {
+                "file_path": "{input_path}"
+            },
+            "output_var": "inspect_result"
+        },
+        {
+            "step": 2,
+            "action": "preprocess_standardize_space",
+            "parameters": {
+                "source_file": "{input_path}",
+                "output_path": "{dir}/{stem}_mni.nii.gz"
+            },
+            "output_var": "mni_data"
+        },
+        {
+            "step": 3,
+            "action": "gene_expression_decoding",
+            "parameters": {
+                "source_file": "{dir}/{stem}_mni.nii.gz",
+                "roi_size": "{roi_size}",
+                "method": "{method}",
+                "top_k_genes": "{top_k_genes}",
+                "output_path": "{dir}/{stem}_gene_decoding.json"
+            },
+            "output_var": "gene_decoding_result"
+        },
+        {
+            "step": 4,
+            "action": "generate_report",
+            "parameters": {
+                "data": "gene_decoding_result"
+            },
+            "output_var": "report"
+        }
+    ],
+}
+
+RECEPTOR_GENE_COLOCALIZATION_TEMPLATE: Dict[str, Any] = {
+    "id": "receptor_gene_colocalization",
+    "branch": "branch_static_map",
+    "pipeline": [
+        {
+            "step": 1,
+            "action": "inspect_data",
+            "parameters": {
+                "file_path": "{input_path}"
+            },
+            "output_var": "inspect_result"
+        },
+        {
+            "step": 2,
+            "action": "receptor_gene_colocalization",
+            "parameters": {
+                "receptor_map_path": "{receptor_map_path}",
+                "receptor_name": "{receptor_name}",
+                "receptor_space": "{receptor_space}",
+                "neuromaps_cache_dir": "{neuromaps_cache_dir}",
+                "gene_names": "{gene_names}",
+                "gene_map_path": "{gene_map_path}",
+                "gene_map_output_path": "{dir}/{stem}_gene_map.nii.gz",
+                "roi_size": "{roi_size}",
+                "smooth_sigma": "{smooth_sigma}",
+                "method": "{method}",
+                "null_method": "{null_method}",
+                "permu_times": "{permu_times}",
+                "output_path": "{dir}/{stem}_receptor_gene_coloc.json"
+            },
+            "output_var": "receptor_gene_coloc_result"
+        },
+        {
+            "step": 3,
+            "action": "generate_report",
+            "parameters": {
+                "data": "receptor_gene_coloc_result"
+            },
+            "output_var": "report"
+        }
+    ],
+}
+
 TASK_TEMPLATES: Dict[str, Dict[str, Any]] = {
     "static_lateralization": STATIC_LI_TEMPLATE,
     "static_annotation": STATIC_AUTO_ANNOT_TEMPLATE,
@@ -411,6 +499,8 @@ TASK_TEMPLATES: Dict[str, Dict[str, Any]] = {
     "static_gene_enrichment": STATIC_GENE_ENRICHMENT_TEMPLATE,
     "matrix_fc_enrichment": MATRIX_FC_ENRICHMENT_TEMPLATE,
     "static_gene_expression_map": STATIC_GENE_EXPRESSION_MAP_TEMPLATE,
+    "static_gene_expression_decoding": STATIC_GENE_EXPRESSION_DECODING_TEMPLATE,
+    "receptor_gene_colocalization": RECEPTOR_GENE_COLOCALIZATION_TEMPLATE,
 }
 
 TEMPLATES: List[Dict[str, Any]] = [
@@ -422,6 +512,8 @@ TEMPLATES: List[Dict[str, Any]] = [
     STATIC_GENE_ENRICHMENT_TEMPLATE,
     MATRIX_FC_ENRICHMENT_TEMPLATE,
     STATIC_GENE_EXPRESSION_MAP_TEMPLATE,
+    STATIC_GENE_EXPRESSION_DECODING_TEMPLATE,
+    RECEPTOR_GENE_COLOCALIZATION_TEMPLATE,
 ]
 
 # 每个 slot 的“人类可读含义”，仅用在二次验证的 prompt 里
@@ -437,11 +529,12 @@ SLOT_DISPLAY_NAMES = {
     "permu_times": "置换次数",
     "roi_size": "Allen ROI 球的尺寸（3/6/9mm）",
     "sample_thres": "至少多少 ROIs 映射到该区域才纳入分析",
-    "top_k_genes": "每个区域输出的基因数量",
+    "top_k_genes": "返回的基因数量（top-N）",
     "act_perc": "FC 富集时，区域激活比例阈值",
     "fc_threshold": "从矩阵提取 FC 时的阈值（绝对值）",
     "gene_names": "基因名称列表（用空格或逗号分隔）",
     "smooth_sigma": "平滑核大小（sigma）",
+    "method": "相关性方法（pearson / spearman）",
     # 以后可以继续加，比如 matrix_small_world 的 graph_type / weighted 等
 }
 
@@ -570,6 +663,7 @@ def instantiate_template(
     ctx.setdefault("fc_threshold", 0.0)
     ctx.setdefault("gene_names", "")
     ctx.setdefault("smooth_sigma", 1.5)
+    ctx.setdefault("method", "spearman")
 
     # 3. 替换 parameters
     for step in pipeline:
@@ -600,7 +694,7 @@ TOOLBOX_SCHEMA: Dict[str, Dict[str, Any]] = {
         "required_params": ["file_path"],
     },
     "preprocess_standardize_space": {
-        "description": "将 NIfTI 图像重采样/标准化至 MNI 空间。",
+        "description": "将 NIfTI/CIFTI/GIfTI 转换并标准化至 MNI 体素空间（输出 NIfTI）。",
         "required_params": ["source_file"],
     },
     "parcellate_and_extract": {
@@ -634,6 +728,10 @@ TOOLBOX_SCHEMA: Dict[str, Dict[str, Any]] = {
     },
     "build_static_connectivity_matrix": {
         "description": "从静态 ROI JSON 构造形态学相似性连接矩阵。",
+        "required_params": ["source_file"],
+    },
+    "gene_expression_decoding": {
+        "description": "将静态脑图与全基因表达模式做空间相关，输出最相似基因列表。",
         "required_params": ["source_file"],
     },
 
@@ -982,19 +1080,25 @@ async def planner_agent(query: str, inspection_report: dict):
         task_family = "static_small_world"
         
     # 2) 显式根据 task_family + branch 选择模板（不要再用原来的 select_template 那套模糊匹配）
+    #    对于静态图分析，branch_fmri 与 branch_static_map 走同一套模板
+    tpl_branch = "branch_static_map" if branch == "branch_fmri" else branch
     tpl = None
-    if branch == "branch_static_map" and task_family == "static_lateralization":
+    if tpl_branch == "branch_static_map" and task_family == "static_lateralization":
         tpl = STATIC_LI_TEMPLATE
-    elif branch == "branch_static_map" and task_family == "static_annotation":
+    elif tpl_branch == "branch_static_map" and task_family == "static_annotation":
         tpl = STATIC_AUTO_ANNOT_TEMPLATE
-    elif branch == "branch_static_map" and task_family == "static_small_world":
+    elif tpl_branch == "branch_static_map" and task_family == "static_small_world":
         tpl = STATIC_SMALL_WORLD_TEMPLATE   
-    elif branch == "branch_static_map" and task_family == "static_region_enrichment":
+    elif tpl_branch == "branch_static_map" and task_family == "static_region_enrichment":
         tpl = STATIC_REGION_ENRICHMENT_TEMPLATE
-    elif branch == "branch_static_map" and task_family == "static_gene_enrichment":
+    elif tpl_branch == "branch_static_map" and task_family == "static_gene_enrichment":
         tpl = STATIC_GENE_ENRICHMENT_TEMPLATE
-    elif branch == "branch_static_map" and task_family == "static_gene_expression_map":
+    elif tpl_branch == "branch_static_map" and task_family == "static_gene_expression_map":
         tpl = STATIC_GENE_EXPRESSION_MAP_TEMPLATE
+    elif tpl_branch == "branch_static_map" and task_family == "static_gene_expression_decoding":
+        tpl = STATIC_GENE_EXPRESSION_DECODING_TEMPLATE
+    elif tpl_branch == "branch_static_map" and task_family == "receptor_gene_colocalization":
+        tpl = RECEPTOR_GENE_COLOCALIZATION_TEMPLATE
     elif branch == "branch_matrix" and task_family == "matrix_fc_enrichment":
         tpl = MATRIX_FC_ENRICHMENT_TEMPLATE
     elif branch == "branch_matrix" and task_family == "matrix_small_world":
@@ -1020,9 +1124,12 @@ async def planner_agent(query: str, inspection_report: dict):
             "pipeline": plan_json.get("pipeline", []),
         }
 
-        # 以 JSON 形式流式吐给前端显示
+        # 以 JSON 形式流式吐给前端显示（按行逐步输出）
         pretty = json.dumps(plan_json, ensure_ascii=False, indent=2)
-        yield {"type": "planner_chunk", "content": pretty}
+        for line in pretty.splitlines(keepends=True):
+            yield {"type": "planner_chunk", "content": line}
+            # 让事件循环有机会刷新 SSE
+            await asyncio.sleep(0)
 
         # ✅ 关键：直接结束，不再 fallback 到 Streaming Planner
         yield {"type": "planner_finish", "plan": plan_json}
@@ -1037,7 +1144,7 @@ async def planner_agent(query: str, inspection_report: dict):
             return True
         if tf == "matrix_small_world":
             return br == "branch_matrix"
-        if tf in ("static_lateralization", "static_annotation", "static_region_enrichment", "static_gene_enrichment", "static_gene_expression_map", "static_small_world"):
+        if tf in ("static_lateralization", "static_annotation", "static_region_enrichment", "static_gene_enrichment", "static_gene_expression_map", "static_gene_expression_decoding", "static_small_world"):
             return br == "branch_static_map"
         if tf == "matrix_fc_enrichment":
             return br == "branch_matrix"

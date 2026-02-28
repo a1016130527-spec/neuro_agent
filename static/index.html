@@ -44,6 +44,9 @@
             display: inline-block;
             color: #9ca3af;
         }
+        .tab-fixed { min-width: 170px; justify-content: center; }
+        .tab-fixed-wide { min-width: 220px; justify-content: center; }
+        .status-dots { display: inline-block; min-width: 36px; text-align: left; }
     </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden relative">
@@ -55,8 +58,8 @@
                 <i class="fa-solid fa-brain text-white text-xl"></i>
             </div>
             <div>
-                <h1 class="text-xl font-bold text-white tracking-wide">多智能体脑图分析系统</h1>
-                <p id="model-info" class="text-xs text-gray-400">Powered by Loading... | Niivue Integrated</p>
+                <h1 class="text-xl font-bold text-white tracking-wide">基于LLM的多智能体脑图分析系统</h1>
+                <p id="model-info" class="text-xs text-gray-400">Powered by Loading...</p>
             </div>
         </div>
         <button id="timelineToggleBtn" class="hidden bg-slate-700 hover:bg-slate-600 text-blue-300 px-3 py-2 rounded border border-slate-600 transition text-xs font-bold gap-2 items-center">
@@ -115,33 +118,88 @@
             </div>
         </div>
 
-        <!-- 右侧显示区 -->
+        <!-- 右侧显示区：单主区 + Tabs -->
         <div class="w-8/12 flex flex-col gap-3 h-full min-h-0">
-            <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0">
-                <h3 class="text-purple-400 font-bold text-sm mb-2">
-                    <i class="fa-solid fa-sitemap mr-2"></i>Planner Output
-                </h3>
-                <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto">
-                    <pre id="planner-output" class="code-box text-yellow-400/90">Ready.</pre>
+            <div class="glass-panel p-4 flex flex-col h-full min-h-0 border-l-4 border-slate-600">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2">
+                        <button id="tabPlanner" class="tab-btn tab-fixed px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800/60 border border-slate-600 text-purple-200">
+                            <i class="fa-solid fa-sitemap mr-1"></i>Planner
+                            <span id="plannerStatusWrap" class="ml-2 text-[10px] text-purple-300/80 hidden">
+                                <span id="plannerStatusLabel">规划中</span><span id="plannerStatusDots" class="status-dots"></span>
+                            </span>
+                        </button>
+                        <button id="tabLogs" class="tab-btn tab-fixed-wide px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800/60 border border-slate-600 text-blue-200">
+                            <i class="fa-solid fa-terminal mr-1"></i>Executer Logs
+                            <span id="executerStatusWrap" class="ml-2 text-[10px] text-blue-300/80 hidden">
+                                <span id="executerStatusLabel">执行中</span><span id="executerStatusDots" class="status-dots"></span>
+                            </span>
+                        </button>
+                        <button id="tabResults" class="tab-btn tab-fixed px-3 py-1.5 rounded-lg text-xs font-bold bg-green-700/40 border border-green-600 text-green-200">
+                            <i class="fa-solid fa-chart-bar mr-1"></i>Results
+                        </button>
+                    </div>
                 </div>
-            </div>
-            <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0">
-                <h3 class="text-blue-400 font-bold text-sm mb-2">
-                    <i class="fa-solid fa-terminal mr-2"></i>Executer Logs
-                </h3>
-                <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto">
-                    <pre id="executer-output" class="code-box text-blue-300/90">Idle.</pre>
-                </div>
-            </div>
-            <div class="glass-panel p-4 flex flex-col h-1/3 min-h-0 border-l-4 border-green-500">
-                <h3 class="text-green-400 font-bold text-sm mb-2">
-                    <i class="fa-solid fa-chart-bar mr-2"></i>Results
-                </h3>
-                <div class="flex-1 bg-slate-950 rounded p-2 relative flex items-center justify-center overflow-hidden">
-                    <div id="geneTags" class="absolute top-2 left-2 flex flex-wrap gap-1 text-[10px] text-red-300 z-20 hidden"></div>
-                    <canvas id="chartCanvas" class="max-h-full max-w-full"></canvas>
-                    <div id="textResult"
-                         class="absolute inset-0 p-4 overflow-auto text-xs text-green-400 font-mono hidden bg-black/80"></div>
+
+                <div class="flex-1 min-h-0">
+                    <!-- Results Tab -->
+                    <div id="panelResults" class="tab-panel h-full">
+                        <div class="flex flex-col h-full min-h-0">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-green-400 font-bold text-sm">
+                                    <i class="fa-solid fa-chart-bar mr-2"></i>Results
+                                </h3>
+                                <button id="downloadReportBtn"
+                                        class="text-[11px] px-2 py-1 rounded bg-green-700/40 border border-green-600 text-green-200 hover:bg-green-600/60 transition disabled:opacity-40"
+                                        disabled>
+                                    生成报告
+                                </button>
+                            </div>
+                            <div class="flex-1 bg-slate-950 rounded p-2 relative flex items-center justify-center overflow-hidden min-h-0">
+                                <div id="geneTags" class="absolute top-2 left-2 flex flex-wrap gap-1 text-[10px] text-red-300 z-20 hidden"></div>
+                                <canvas id="chartCanvas" class="max-h-full max-w-full"></canvas>
+                                <div id="textResult"
+                                     class="absolute inset-0 p-4 overflow-auto text-xs text-green-400 font-mono hidden bg-black/80">
+                                    <div id="result-viewport" class="relative h-full overflow-auto">
+                                        <div id="result-spacer" style="height: 0px;"></div>
+                                        <div id="result-items" class="absolute left-0 right-0 top-0"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Planner Tab -->
+                    <div id="panelPlanner" class="tab-panel h-full hidden">
+                        <div class="flex flex-col h-full min-h-0">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-purple-400 font-bold text-sm">
+                                    <i class="fa-solid fa-sitemap mr-2"></i>Planner Output
+                                </h3>
+                            </div>
+                            <div class="flex-1 bg-slate-900 rounded p-3 overflow-auto min-h-0">
+                            <pre id="planner-output" class="code-box text-yellow-400/90">Ready.</pre>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Logs Tab -->
+                    <div id="panelLogs" class="tab-panel h-full hidden">
+                        <div class="flex flex-col h-full min-h-0">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-blue-400 font-bold text-sm">
+                                    <i class="fa-solid fa-terminal mr-2"></i>Executer Logs
+                                </h3>
+                                <button id="logsFollowToggle" class="text-[11px] px-2 py-0.5 rounded border border-slate-600 text-blue-200/80 hover:text-blue-100">
+                                    Auto-follow: ON
+                                </button>
+                            </div>
+                            <div id="executer-log-viewport" class="relative flex-1 bg-slate-900 rounded overflow-auto min-h-0">
+                                <div id="executer-log-spacer" style="height: 0px;"></div>
+                                <div id="executer-log-items" class="absolute left-0 right-0 top-0 p-3 code-box text-blue-300/90"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -196,7 +254,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const infoData = await infoResp.json();
       const modelName = infoData.model_name || 'Unknown Model';
       if (infoEl) {
-        infoEl.innerHTML = `Powered by <span class="text-blue-400 font-bold">${modelName}</span> | Niivue Integrated`;
+        infoEl.innerHTML = `Powered by <span class="text-blue-400 font-bold">${modelName}</span>`;
       }
     }
   } catch (e) {
@@ -217,6 +275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ===== 状态 & DOM =====
   let selectedFile = null;
+  let lastOverlayUrl = null;
   let myChart = null;
   let plannerBuffer = '';
 
@@ -229,8 +288,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   const startBtn          = document.getElementById('startBtn');
   const plannerOutputEl   = document.getElementById('planner-output');
   const executerOutputEl  = document.getElementById('executer-output');
+  const logViewport       = document.getElementById('executer-log-viewport');
+  const logSpacer         = document.getElementById('executer-log-spacer');
+  const logItemsEl        = document.getElementById('executer-log-items');
+  const logsFollowToggle  = document.getElementById('logsFollowToggle');
   const textResultEl      = document.getElementById('textResult');
+  const resultViewport    = document.getElementById('result-viewport');
+  const resultSpacer      = document.getElementById('result-spacer');
+  const resultItemsEl     = document.getElementById('result-items');
   const geneTagsEl        = document.getElementById('geneTags');
+  const downloadReportBtn = document.getElementById('downloadReportBtn');
+  const plannerStatusWrap  = document.getElementById('plannerStatusWrap');
+  const plannerStatusLabel = document.getElementById('plannerStatusLabel');
+  const plannerStatusDots  = document.getElementById('plannerStatusDots');
+  const executerProgressEl = document.getElementById('executerProgress');
+  const executerCurrentEl = document.getElementById('executerCurrent');
+  const executerStatusWrap = document.getElementById('executerStatusWrap');
+  const executerStatusLabel = document.getElementById('executerStatusLabel');
+  const executerStatusDots = document.getElementById('executerStatusDots');
+  const tabResultsBtn     = document.getElementById('tabResults');
+  const tabPlannerBtn     = document.getElementById('tabPlanner');
+  const tabLogsBtn        = document.getElementById('tabLogs');
+  const panelResults      = document.getElementById('panelResults');
+  const panelPlanner      = document.getElementById('panelPlanner');
+  const panelLogs         = document.getElementById('panelLogs');
 
   const timelineDrawer  = document.getElementById('timelineDrawer');
   const drawerOverlay   = document.getElementById('drawerOverlay');
@@ -238,16 +319,314 @@ document.addEventListener('DOMContentLoaded', async () => {
   const drawerHandle    = document.getElementById('drawerHandle');
   const timelineContent = document.getElementById('timelineContent');
 
+  if (downloadReportBtn) {
+    downloadReportBtn.addEventListener('click', () => {
+      const url = downloadReportBtn.dataset.reportUrl;
+      if (!url) return;
+      window.open(url, '_blank');
+    });
+  }
+
   // ===== 日志 =====
+  const logLines = [];
+  let logBuffer = [];
+  let logFlushTimer = null;
+  let logsAutoFollow = true;
+  let lastProgressLineIndex = -1;
+
+  function flushLogBuffer() {
+    if (logBuffer.length === 0) return;
+    logLines.push(...logBuffer);
+    logBuffer = [];
+    renderVirtualLog();
+  }
+
+  function scheduleLogFlush() {
+    if (logFlushTimer) return;
+    logFlushTimer = setTimeout(() => {
+      logFlushTimer = null;
+      flushLogBuffer();
+    }, 120);
+  }
+
   function appendExecLog(text) {
-    if (!executerOutputEl) return;
-    executerOutputEl.innerText = (executerOutputEl.innerText + '\n\n' + text).trim();
-    executerOutputEl.parentElement.scrollTop = executerOutputEl.parentElement.scrollHeight;
+    if (!logItemsEl || !logViewport) return;
+    const isProgressLine =
+      text.startsWith('⏳ ') ||
+      text.startsWith('⏱ [ANTs]') ||
+      text.startsWith('🧭 ') ||
+      text.startsWith('✔ ');
+
+    if (isProgressLine) {
+      // Make sure buffered lines are flushed before replacing.
+      flushLogBuffer();
+      if (lastProgressLineIndex >= 0 && lastProgressLineIndex < logLines.length) {
+        logLines[lastProgressLineIndex] = text;
+      } else {
+        logLines.push(text);
+        lastProgressLineIndex = logLines.length - 1;
+      }
+      renderVirtualLog();
+      return;
+    }
+
+    logBuffer.push(text);
+    scheduleLogFlush();
+  }
+
+  function renderVirtualLog() {
+    if (!logViewport || !logItemsEl || !logSpacer) return;
+    const lineHeight = 18;
+    const total = logLines.length;
+    const viewportHeight = logViewport.clientHeight || 1;
+    if (viewportHeight <= 1) return;
+    const scrollTop = logViewport.scrollTop;
+    const start = Math.max(0, Math.floor(scrollTop / lineHeight) - 20);
+    const end = Math.min(total, Math.ceil((scrollTop + viewportHeight) / lineHeight) + 20);
+
+    logSpacer.style.height = `${total * lineHeight}px`;
+    logItemsEl.style.transform = `translateY(${start * lineHeight}px)`;
+    logItemsEl.innerHTML = logLines.slice(start, end).map(t => `<div class="whitespace-pre-wrap">${t}</div>`).join('');
+
+    if (logsAutoFollow) {
+      logViewport.scrollTop = logViewport.scrollHeight;
+    }
+  }
+
+  let plannerDotsTimer = null;
+  let executerDotsTimer = null;
+  let totalSteps = 0;
+  let currentStep = 0;
+  let runStartTs = 0;
+  let executerProgressTarget = 0;
+  let executerProgressDisplay = 0;
+  let progressTimer = null;
+  let progressEstTotalSec = null;
+  const PROGRESS_TICK_MS = 200;
+  const PROGRESS_STEP_MIN = 1;
+  const PROGRESS_STEP_MAX = 3;
+  const PROGRESS_GHOST_CAP = 95;
+  let activeTab = 'results';
+  let executerStarted = false;
+  let executerFinished = false;
+
+  function setActiveTab(name) {
+    activeTab = name;
+    const isResults = name === 'results';
+    const isPlanner = name === 'planner';
+    const isLogs = name === 'logs';
+
+    if (panelResults) panelResults.classList.toggle('hidden', !isResults);
+    if (panelPlanner) panelPlanner.classList.toggle('hidden', !isPlanner);
+    if (panelLogs) panelLogs.classList.toggle('hidden', !isLogs);
+
+    if (isLogs) {
+      setTimeout(renderVirtualLog, 0);
+    }
+    if (isResults && resultItemsEl?.dataset?.fullText) {
+      setTimeout(() => renderVirtualResult(resultItemsEl.dataset.fullText || ''), 0);
+    }
+
+    if (tabResultsBtn) {
+      tabResultsBtn.classList.toggle('bg-green-700/40', isResults);
+      tabResultsBtn.classList.toggle('border-green-600', isResults);
+      tabResultsBtn.classList.toggle('text-green-200', isResults);
+      tabResultsBtn.classList.toggle('bg-slate-800/60', !isResults);
+      tabResultsBtn.classList.toggle('border-slate-600', !isResults);
+      tabResultsBtn.classList.toggle('text-gray-300', !isResults);
+    }
+    if (tabPlannerBtn) {
+      tabPlannerBtn.classList.toggle('bg-purple-700/30', isPlanner);
+      tabPlannerBtn.classList.toggle('border-purple-600', isPlanner);
+      tabPlannerBtn.classList.toggle('text-purple-200', isPlanner);
+      tabPlannerBtn.classList.toggle('bg-slate-800/60', !isPlanner);
+      tabPlannerBtn.classList.toggle('border-slate-600', !isPlanner);
+      tabPlannerBtn.classList.toggle('text-gray-300', !isPlanner);
+    }
+    if (tabLogsBtn) {
+      tabLogsBtn.classList.toggle('bg-blue-700/30', isLogs);
+      tabLogsBtn.classList.toggle('border-blue-600', isLogs);
+      tabLogsBtn.classList.toggle('text-blue-200', isLogs);
+      tabLogsBtn.classList.toggle('bg-slate-800/60', !isLogs);
+      tabLogsBtn.classList.toggle('border-slate-600', !isLogs);
+      tabLogsBtn.classList.toggle('text-gray-300', !isLogs);
+    }
+  }
+
+  function setActiveTabDelayed(name, delayMs = 1800) {
+    setTimeout(() => setActiveTab(name), delayMs);
+  }
+
+  function startRunningStatus() {
+    runStartTs = Date.now();
+    setActiveTab('planner');
+    executerStarted = false;
+    executerFinished = false;
+    if (executerStatusWrap) {
+      executerStatusWrap.classList.add('hidden');
+    }
+    if (plannerStatusWrap) {
+      plannerStatusWrap.classList.remove('hidden');
+    }
+    if (plannerStatusLabel) plannerStatusLabel.textContent = '规划中';
+    if (plannerStatusDots) plannerStatusDots.textContent = '';
+    if (executerStatusLabel) executerStatusLabel.textContent = '执行中';
+    if (executerStatusDots) executerStatusDots.textContent = '';
+    executerProgressTarget = 0;
+    executerProgressDisplay = 0;
+    progressEstTotalSec = null;
+    if (executerProgressEl) executerProgressEl.textContent = '0%';
+    if (executerCurrentEl) executerCurrentEl.textContent = '准备中';
+    let dots = 0;
+    if (plannerDotsTimer) clearInterval(plannerDotsTimer);
+    if (executerDotsTimer) clearInterval(executerDotsTimer);
+    plannerDotsTimer = setInterval(() => {
+      dots = (dots + 1) % 4;
+      const suffix = '.'.repeat(dots);
+      if (plannerStatusDots) plannerStatusDots.textContent = suffix;
+    }, 500);
+    executerDotsTimer = setInterval(() => {
+      dots = (dots + 1) % 4;
+      const suffix = '.'.repeat(dots);
+      if (executerStatusDots) executerStatusDots.textContent = suffix;
+    }, 500);
+    startProgressTimer();
+  }
+
+  function stopPlannerStatus(ok = true) {
+    if (plannerDotsTimer) clearInterval(plannerDotsTimer);
+    plannerDotsTimer = null;
+    if (plannerStatusLabel) plannerStatusLabel.textContent = ok ? '已规划' : '失败';
+    if (plannerStatusDots) plannerStatusDots.textContent = '';
+    if (plannerStatusWrap) plannerStatusWrap.classList.remove('hidden');
+  }
+
+  function stopExecuterStatus(ok = true) {
+    if (executerDotsTimer) clearInterval(executerDotsTimer);
+    executerDotsTimer = null;
+    executerFinished = true;
+    if (ok) {
+      executerProgressTarget = 100;
+      executerProgressDisplay = 100;
+      if (executerProgressEl) executerProgressEl.textContent = '100%';
+    }
+    if (executerCurrentEl) executerCurrentEl.textContent = ok ? '已完成' : '失败';
+    if (executerStatusWrap) {
+      if (executerStatusLabel) executerStatusLabel.textContent = ok ? '已完成' : '失败';
+      if (executerStatusDots) executerStatusDots.textContent = '';
+      executerStatusWrap.classList.remove('hidden');
+    }
+    stopProgressTimer();
+  }
+
+  function startProgressTimer() {
+    if (progressTimer) return;
+    progressTimer = setInterval(() => {
+      if (!executerProgressEl) return;
+      const cap = executerFinished ? 100 : PROGRESS_GHOST_CAP;
+      if (executerProgressDisplay < cap) {
+        let desired = executerProgressTarget;
+        if (progressEstTotalSec && runStartTs) {
+          const elapsedSec = (Date.now() - runStartTs) / 1000;
+          const expected = Math.round((elapsedSec / progressEstTotalSec) * 100);
+          // Use time-based expectation to keep progress roughly linear, but never exceed cap.
+          desired = Math.max(desired, expected);
+        }
+        desired = Math.min(cap, Math.max(executerProgressDisplay, desired));
+        const remaining = desired - executerProgressDisplay;
+        const step = Math.max(
+          PROGRESS_STEP_MIN,
+          Math.min(PROGRESS_STEP_MAX, Math.ceil(remaining / 8))
+        );
+        executerProgressDisplay = Math.min(desired, executerProgressDisplay + step);
+        executerProgressEl.textContent = `${executerProgressDisplay}%`;
+      }
+    }, PROGRESS_TICK_MS);
+  }
+
+  function stopProgressTimer() {
+    if (progressTimer) clearInterval(progressTimer);
+    progressTimer = null;
+  }
+
+  function setProgressTarget(pct) {
+    if (!Number.isFinite(pct)) return;
+    const cap = executerFinished ? 100 : PROGRESS_GHOST_CAP;
+    const next = Math.max(0, Math.min(cap, Math.round(pct)));
+    if (next > executerProgressTarget) executerProgressTarget = next;
+    if (runStartTs && executerProgressTarget > 0) {
+      const elapsedSec = (Date.now() - runStartTs) / 1000;
+      const estTotal = elapsedSec / (executerProgressTarget / 100);
+      if (Number.isFinite(estTotal) && estTotal > 1) {
+        // EMA to stabilize estimate.
+        progressEstTotalSec = progressEstTotalSec == null
+          ? estTotal
+          : (0.3 * estTotal + 0.7 * progressEstTotalSec);
+      }
+    }
+    startProgressTimer();
+  }
+
+  function updateProgress(stepIndex) {
+    if (!totalSteps) return;
+    currentStep = stepIndex;
+    const pct = Math.min(100, Math.round((currentStep / totalSteps) * 100));
+    setProgressTarget(pct);
   }
 
   nv.onError = (err) => {
     appendExecLog(`Niivue error: ${err && err.message ? err.message : String(err)}`);
   };
+
+  if (logsFollowToggle) {
+    logsFollowToggle.addEventListener('click', () => {
+      logsAutoFollow = !logsAutoFollow;
+      logsFollowToggle.textContent = `Auto-follow: ${logsAutoFollow ? 'ON' : 'OFF'}`;
+      if (logsAutoFollow) renderVirtualLog();
+    });
+  }
+
+  if (logViewport) {
+    logViewport.addEventListener('scroll', () => {
+      const nearBottom = logViewport.scrollHeight - logViewport.scrollTop - logViewport.clientHeight < 40;
+      if (!nearBottom && logsAutoFollow) {
+        logsAutoFollow = false;
+        if (logsFollowToggle) logsFollowToggle.textContent = 'Auto-follow: OFF';
+      } else if (nearBottom && !logsAutoFollow) {
+        logsAutoFollow = true;
+        if (logsFollowToggle) logsFollowToggle.textContent = 'Auto-follow: ON';
+      }
+      renderVirtualLog();
+    });
+  }
+
+  function renderVirtualResult(text) {
+    if (!resultViewport || !resultItemsEl || !resultSpacer) return;
+    const lineHeight = 18;
+    const lines = text.split('\n');
+    const total = lines.length;
+    const viewportHeight = resultViewport.clientHeight || 1;
+    const scrollTop = resultViewport.scrollTop;
+    const start = Math.max(0, Math.floor(scrollTop / lineHeight) - 20);
+    const end = Math.min(total, Math.ceil((scrollTop + viewportHeight) / lineHeight) + 20);
+
+    resultSpacer.style.height = `${total * lineHeight}px`;
+    resultItemsEl.style.transform = `translateY(${start * lineHeight}px)`;
+    resultItemsEl.innerHTML = lines.slice(start, end).map(t => `<div class="whitespace-pre-wrap">${t}</div>`).join('');
+  }
+
+  if (resultViewport) {
+    resultViewport.addEventListener('scroll', () => {
+      if (textResultEl && !textResultEl.classList.contains('hidden')) {
+        const text = resultItemsEl?.dataset?.fullText || '';
+        if (text) renderVirtualResult(text);
+      }
+    });
+  }
+
+  if (tabResultsBtn) tabResultsBtn.addEventListener('click', () => setActiveTab('results'));
+  if (tabPlannerBtn) tabPlannerBtn.addEventListener('click', () => setActiveTab('planner'));
+  if (tabLogsBtn) tabLogsBtn.addEventListener('click', () => setActiveTab('logs'));
 
   let selectedGenes = [];
 
@@ -310,8 +689,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // 关键：模板(MNI) + overlay 的稳定加载（不使用 blob:url + loadVolumes）
   // ============================================================
 
-  const MNI_URL  = 'https://niivue.github.io/niivue-demo-images/mni152.nii.gz';
-  const MNI_NAME = 'mni152.nii.gz';
+  const MNI_URL  = '/mni_template';
+  const MNI_NAME = 'mni152_2mm.nii.gz';
 
   function getNVImageClass() {
     // UMD 下通常是 niivue.NVImage
@@ -479,6 +858,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const overlayImg = await NVImage.loadFromFile({ file });
         applyStyleOnImage(overlayImg);
         const idx = await addVolumeMaybeAsync(overlayImg);
+        lastOverlayUrl = null;
         return { overlayIndex: idx, mode: 'NVImage.loadFromFile' };
       } catch (e) {
         logFn?.(`⚠️ overlay 直接解析失败：${e && e.message ? e.message : e}`);
@@ -499,6 +879,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const overlayImg2 = await NVImage.loadFromFile({ file: fixedFile });
         applyStyleOnImage(overlayImg2);
         const idx2 = await addVolumeMaybeAsync(overlayImg2);
+        lastOverlayUrl = null;
         return { overlayIndex: idx2, mode: 'NVImage.loadFromFile(fixed)' };
       } catch (e2) {
         logFn?.(`⚠️ 预览兜底也失败：${e2 && e2.message ? e2.message : e2}`);
@@ -507,6 +888,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     logFn?.('⚠️ 退回 nv.loadFromFile（将覆盖模板）');
     await nv.loadFromFile(file);
+    lastOverlayUrl = null;
     return { overlayIndex: 0, mode: 'nv.loadFromFile(last resort)' };
   }
 
@@ -517,6 +899,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const blob = await resp.blob();
       const name = url.split('/').pop() || 'gene_map.nii.gz';
       const file = new File([blob], name, { type: 'application/octet-stream' });
+      lastOverlayUrl = url;
       return await addOverlayVolumeFromFile(file, logFn);
     } catch (e) {
       logFn?.(`❌ 基因表达图加载失败：${e && e.message ? e.message : e}`);
@@ -631,7 +1014,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 没有模板的话先补一下（不影响已有 overlay：如果已加载过，这一步通常不会走）
     if (!nv.volumes || nv.volumes.length === 0) {
       await ensureTemplateLoaded();
-      if (selectedFile) {
+      if (lastOverlayUrl) {
+        await addOverlayVolumeFromUrl(lastOverlayUrl, appendExecLog);
+      } else if (selectedFile) {
         await loadTemplatePlusOverlay(selectedFile);
       }
     }
@@ -642,10 +1027,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     appendExecLog(`🎯 标红 ROI：${roiName || 'ROI'} ...`);
     const maskImg = await loadNvImageFromUrlAsFile(fullUrl, `${roiName || 'ROI'}_mask.nii.gz`);
 
-    // 设样式（尽量不依赖某个版本的单一字段）
-    try { maskImg.opacity = 0.85; } catch {}
-    try { maskImg.colormap = 'hot'; } catch {}
-    try { maskImg.colorMap = 'hot'; } catch {}
+    // 设样式：纯红色高亮
+    try { maskImg.opacity = 0.9; } catch {}
+    try { maskImg.colormap = 'red'; } catch {}
+    try { maskImg.colorMap = 'red'; } catch {}
     try { maskImg.cal_min = 0.5; maskImg.cal_max = 1.0; } catch {}
 
     const addVolumeMaybeAsync = async (img) => {
@@ -730,10 +1115,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ================= 开始分析（SSE） =================
   startBtn.addEventListener('click', async () => {
+    clearRoiMaskOverlay();
     if (!selectedFile) {
       const ok = confirm('当前未选择本地脑图文件，是否继续使用【示例脑图】进行分析？');
       if (!ok) return;
     }
+
+    if (downloadReportBtn) {
+      downloadReportBtn.disabled = true;
+      downloadReportBtn.dataset.reportUrl = '';
+    }
+
+    totalSteps = 0;
+    currentStep = 0;
+    startRunningStatus();
 
     startBtn.disabled = true;
     startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 分析中...';
@@ -742,7 +1137,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     textResultEl.classList.add('hidden');
 
     plannerOutputEl.innerText = '';
-    executerOutputEl.innerText = '';
+    if (logItemsEl) logItemsEl.innerHTML = '';
+    if (logSpacer) logSpacer.style.height = '0px';
+    logLines.length = 0;
+    logBuffer = [];
     plannerBuffer = '';
     selectedGenes = [];
     updateGeneTags([]);
@@ -800,6 +1198,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ================= SSE 消息处理 =================
   function handleStreamMessage(msg) {
     if (msg.type === 'planner_chunk') {
+      if (activeTab !== 'planner') setActiveTab('planner');
       plannerBuffer += msg.content;
       const pipelineIndex = plannerBuffer.indexOf('"pipeline"');
 
@@ -816,6 +1215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
     }
     else if (msg.type === 'planner_finish') {
+      if (activeTab !== 'planner') setActiveTab('planner');
       let planObj = null;
       try {
         if (plannerBuffer && plannerBuffer.trim().length > 0) {
@@ -830,23 +1230,78 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       if (planObj && planObj.pipeline) {
+        totalSteps = Array.isArray(planObj.pipeline) ? planObj.pipeline.length : 0;
+        updateProgress(0);
         const cleanOutput = { pipeline: planObj.pipeline };
         plannerOutputEl.innerText = JSON.stringify(cleanOutput, null, 2);
         plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated.</span>';
+        stopPlannerStatus(true);
       } else {
         plannerOutputEl.innerText = plannerBuffer || 'Plan Generated.';
         plannerOutputEl.innerHTML += '\n\n<span class="text-green-400 font-bold">✅ Plan Generated (Raw).</span>';
+        stopPlannerStatus(true);
       }
     }
     else if (msg.type === 'executer_log') {
+      if (!executerStarted) {
+        executerStarted = true;
+        if (executerStatusWrap) {
+          if (executerStatusLabel) executerStatusLabel.textContent = '执行中';
+          if (executerStatusDots) executerStatusDots.textContent = '';
+          executerStatusWrap.classList.remove('hidden');
+        }
+      }
+      if (activeTab !== 'logs') setActiveTabDelayed('logs', 1800);
       appendExecLog(msg.content);
+      const m = msg.content.match(/Step\s+(\d+):/);
+      if (m) {
+        const stepNum = parseInt(m[1], 10);
+        updateProgress(stepNum);
+        if (executerCurrentEl) {
+          executerCurrentEl.textContent = `Step ${stepNum}`;
+        }
+      }
+      const t = msg.content.match(/⏱ Step\s+(\d+)\s+completed/);
+      if (t && runStartTs && executerCurrentEl) {
+        const elapsed = Math.round((Date.now() - runStartTs) / 1000);
+        executerCurrentEl.textContent = `Step ${t[1]} | 已用时 ${elapsed}s`;
+      }
+    }
+    else if (msg.type === 'ants_progress') {
+      if (!executerStarted) {
+        executerStarted = true;
+        if (executerStatusWrap) {
+          if (executerStatusLabel) executerStatusLabel.textContent = '执行中';
+          if (executerStatusDots) executerStatusDots.textContent = '';
+          executerStatusWrap.classList.remove('hidden');
+        }
+      }
+      if (activeTab !== 'logs') setActiveTabDelayed('logs', 1800);
+      if (typeof msg.payload?.overall_progress === 'number') {
+        setProgressTarget(msg.payload.overall_progress);
+      } else if (typeof msg.payload?.progress === 'number') {
+        setProgressTarget(msg.payload.progress);
+      }
+      if (executerCurrentEl) {
+        executerCurrentEl.textContent = '';
+      }
     }
     else if (msg.type === 'error') {
       appendExecLog(`❌ Error: ${msg.message}`);
+      stopPlannerStatus(false);
+      stopExecuterStatus(false);
     }
     else if (msg.type === 'executer_finish') {
+      if (activeTab !== 'results') setActiveTabDelayed('results', 1800);
       const results = msg.final_results || {};
       const trace = msg.structured_trace || [];
+      stopPlannerStatus(true);
+      stopExecuterStatus(true);
+      if (executerStatusWrap) {
+        if (executerStatusLabel) executerStatusLabel.textContent = '已完成';
+        if (executerStatusDots) executerStatusDots.textContent = '';
+        executerStatusWrap.classList.remove('hidden');
+      }
       if (trace.length > 0) {
         renderTimeline(trace);
         if (drawerHandle) {
@@ -903,24 +1358,72 @@ document.addEventListener('DOMContentLoaded', async () => {
         })
         .catch(() => {});
     }
+    else if (msg.type === "mni_update") {
+      const mniUrl = msg.payload?.mni_url;
+      if (!mniUrl) {
+        appendExecLog('⚠️ mni_update 缺少 mni_url，已忽略。');
+        return;
+      }
+      lastOverlayUrl = mniUrl;
+      appendExecLog(`🧭 加载配准后的 MNI 图：${mniUrl}`);
+      (async () => {
+        try {
+          await ensureTemplateLoaded();
+          const { overlayIndex } = await addOverlayVolumeFromUrl(mniUrl, appendExecLog);
+          try {
+            if (overlayIndex > 0 && nv.volumes && nv.volumes[overlayIndex]) {
+              nv.volumes[overlayIndex].opacity = 0.6;
+              nv.volumes[overlayIndex].colormap = 'inferno';
+              nv.autoCalMinMax?.(overlayIndex);
+            }
+          } catch {}
+          try { nv.updateGLVolume?.(); } catch {}
+          try { nv.drawScene?.(); } catch {}
+          appendExecLog(`✅ 配准后图已加载: ${mniUrl}`);
+        } catch (e) {
+          appendExecLog(`❌ 配准后图加载失败：${e && e.message ? e.message : e}`);
+        }
+      })();
+    }
   }
 
   // ================= 结果渲染 =================
   function renderFinalResults(results) {
     if (myChart) { myChart.destroy(); myChart = null; }
-    textResultEl.innerHTML = '';
+    if (resultItemsEl) resultItemsEl.innerHTML = '';
     textResultEl.classList.add('hidden');
+
+    if (downloadReportBtn) {
+      downloadReportBtn.disabled = true;
+      downloadReportBtn.dataset.reportUrl = '';
+    }
 
     let main = results;
     if (results && typeof results === 'object' && results.primary_result) {
       main = results.primary_result;
     }
 
-    textResultEl.innerText = (main && typeof main === 'object')
+    const text = (main && typeof main === 'object')
       ? JSON.stringify(main, null, 2)
       : String(main);
 
     textResultEl.classList.remove('hidden');
+    if (resultItemsEl) {
+      resultItemsEl.dataset.fullText = text;
+      renderVirtualResult(text);
+      if (resultViewport) resultViewport.scrollTop = 0;
+    }
+
+    const reportUrl =
+      results?.report?.report_url ||
+      results?.final_report?.report_url ||
+      results?.report_url ||
+      results?.report?.reportUrl ||
+      '';
+    if (downloadReportBtn && reportUrl) {
+      downloadReportBtn.disabled = false;
+      downloadReportBtn.dataset.reportUrl = reportUrl;
+    }
   }
 
   // ================= 时间轴渲染 =================
@@ -984,6 +1487,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     .fade-in-up { animation: fadeInUp 0.3s ease-out forwards; }
   `;
   document.head.appendChild(styleSheet);
+
+  setActiveTab('results');
 });
 </script>
 

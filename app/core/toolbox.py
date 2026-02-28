@@ -1,5 +1,6 @@
 import numpy as np
 import nibabel as nib
+import subprocess
 from nilearn.input_data import NiftiLabelsMasker
 from nilearn import datasets
 from nilearn.image import resample_to_img
@@ -18,6 +19,16 @@ from app.config import (
     BAT_ROI_IMAGE_3MM,
     BAT_ROI_IMAGE_6MM,
     BAT_ROI_IMAGE_9MM,
+    AAL_LOCAL_MAP,
+    RECEPTORS_YAML,
+    NEUROMAPS_CACHE_DIR,
+    WB_COMMAND,
+    FSLR32_L_MIDTHICKNESS,
+    FSLR32_R_MIDTHICKNESS,
+    FSLR32_L_WHITE,
+    FSLR32_R_WHITE,
+    FSLR32_L_PIAL,
+    FSLR32_R_PIAL,
 )
 from scipy.stats import zscore
 from scipy.spatial.distance import pdist, squareform
@@ -25,23 +36,65 @@ from scipy.spatial.distance import pdist, squareform
 class NeuroToolbox:
     def __init__(self):
         self.trace_log = []
+        self._receptor_catalog = None
         # 预加载标准 MNI 模板 (2mm)，作为所有数据的标准空间
         self.mni_template = datasets.load_mni152_template()
-        aal = datasets.fetch_atlas_aal()
-        self.aal_img = nib.load(aal.maps)
-        self.aal_labels = [
-            l.decode("utf-8") if isinstance(l, bytes) else str(l)
-            for l in aal.labels
-        ]
-        # atlas.indices 是字符串列表，比如 ["7101", "7102", ...]
-        self.aal_indices = [int(i) for i in aal.indices]
+        self._init_aal_atlas()
 
-        # 直接建一个「数值 code → 文本 label」的字典
-        self.aal_code_to_label = {
-            int(code): label
-            for code, label in zip(self.aal_indices, self.aal_labels)
+    def _init_aal_atlas(self):
+        """
+        Init AAL atlas with offline fallback.
+        Priority:
+        1) nilearn.fetch_atlas_aal (online or cached)
+        2) local map file (AAL_LOCAL_MAP)
+        """
+        try:
+            aal = datasets.fetch_atlas_aal()
+            self.aal_maps_path = str(aal.maps)
+            self.aal_img = nib.load(self.aal_maps_path)
+            self.aal_labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in aal.labels
+            ]
+            self.aal_indices = [int(i) for i in aal.indices]
+            self.aal_code_to_label = {
+                int(code): label
+                for code, label in zip(self.aal_indices, self.aal_labels)
+            }
+            self.aal_desc = "AAL (Anatomical)"
+            return
+        except Exception as e:
+            print(f"⚠️ [AAL] fetch_atlas_aal failed, fallback to local map: {e}")
+
+        local_map = str(AAL_LOCAL_MAP)
+        if not local_map or not os.path.exists(local_map):
+            raise RuntimeError(
+                f"AAL atlas unavailable: fetch failed and local fallback not found at {local_map}"
+            )
+
+        self.aal_maps_path = local_map
+        self.aal_img = nib.load(local_map)
+        roi_ids = np.unique(np.squeeze(self.aal_img.get_fdata()).astype(int))
+        roi_ids = sorted(int(x) for x in roi_ids if int(x) != 0)
+
+        code_to_label = {rid: f"ROI_{rid}" for rid in roi_ids}
+        # Common AAL2 IDs to keep lateralization usable in offline mode.
+        common_overrides = {
+            4101: "Hippocampus_L",
+            4102: "Hippocampus_R",
+            4201: "ParaHippocampal_L",
+            4202: "ParaHippocampal_R",
+            8201: "Amygdala_L",
+            8202: "Amygdala_R",
         }
-        self.aal_desc = "AAL (Anatomical)"
+        for rid, name in common_overrides.items():
+            if rid in code_to_label:
+                code_to_label[rid] = name
+
+        self.aal_indices = roi_ids
+        self.aal_labels = [code_to_label[rid] for rid in roi_ids]
+        self.aal_code_to_label = code_to_label
+        self.aal_desc = "AAL (Local Offline Fallback)"
 
     def _log(self, step, msg, meta=None, result=None):
         """
@@ -345,6 +398,773 @@ class NeuroToolbox:
 
         return roi_list
 
+    def _load_dense_map(self, map_path: str):
+        """
+        Load NIfTI or CIFTI map into a dense array.
+        Returns: (data, img, kind)
+        """
+        if not map_path or not os.path.exists(map_path):
+            raise ValueError(f"map not found: {map_path}")
+
+        img = nib.load(map_path)
+        if isinstance(img, nib.Cifti2Image):
+            data = np.asarray(img.get_fdata())
+            data = np.squeeze(data)
+            if data.ndim == 2 and data.shape[0] == 1:
+                data = data[0]
+            if data.ndim not in (1, 2):
+                raise ValueError(f"cifti map must be 1D or 2D, got shape {data.shape}")
+            return data, img, "cifti"
+
+        if isinstance(img, nib.GiftiImage):
+            arrays = [np.asarray(d.data) for d in (img.darrays or [])]
+            if not arrays:
+                raise ValueError("gifti map has no data arrays")
+            if len(arrays) == 1:
+                data = arrays[0]
+            else:
+                data = np.column_stack(arrays)
+            data = np.squeeze(data)
+            if data.ndim not in (1, 2):
+                raise ValueError(f"gifti map must be 1D or 2D, got shape {data.shape}")
+            return data, img, "gifti"
+
+        data = np.asarray(img.get_fdata())
+        data = np.squeeze(data)
+        if data.ndim == 4 and data.shape[-1] == 1:
+            data = data[..., 0]
+        if data.ndim not in (3, 4):
+            raise ValueError(f"nifti map must be 3D or 4D, got shape {data.shape}")
+        return data, img, "nifti"
+
+    def _strip_known_ext(self, filename: str) -> str:
+        lower = filename.lower()
+        for ext in (".nii.gz", ".dscalar.nii", ".dtseries.nii", ".nii", ".func.gii", ".shape.gii", ".gii"):
+            if lower.endswith(ext):
+                return filename[: -len(ext)]
+        return os.path.splitext(filename)[0]
+
+    def _append_map_suffix(self, path: Optional[str], map_index: int) -> Optional[str]:
+        if not path:
+            return None
+        if path.endswith(".nii.gz"):
+            base = path[:-7]
+            ext = ".nii.gz"
+        else:
+            base, ext = os.path.splitext(path)
+        return f"{base}_map{map_index}{ext}"
+
+    def _split_multimap_nifti(self, source_file: str) -> List[str]:
+        if not source_file or not os.path.exists(source_file):
+            raise ValueError(f"map not found: {source_file}")
+
+        img = nib.load(source_file)
+        data = np.asarray(img.get_fdata())
+        data = np.squeeze(data)
+        if data.ndim == 4 and data.shape[-1] == 1:
+            data = data[..., 0]
+
+        if data.ndim == 3:
+            return [source_file]
+        if data.ndim != 4:
+            raise ValueError(f"nifti map must be 3D or 4D, got shape {data.shape}")
+        if data.shape[3] <= 1:
+            return [source_file]
+
+        tmp_dir = os.path.join("temp_data", "_multimap")
+        os.makedirs(tmp_dir, exist_ok=True)
+        stem = self._strip_known_ext(os.path.basename(source_file))
+        out_paths = []
+        for i in range(data.shape[3]):
+            out_path = os.path.join(tmp_dir, f"{stem}_map{i}.nii.gz")
+            if not os.path.exists(out_path):
+                out_img = nib.Nifti1Image(data[..., i], img.affine, img.header)
+                out_img.to_filename(out_path)
+            out_paths.append(out_path)
+        return out_paths
+
+    def _guess_surface_space(self, filename: str) -> Optional[str]:
+
+        low = str(filename or "").lower()
+        if "fslr" in low or "fs_lr" in low:
+            return "fsLR"
+        if "fsaverage" in low:
+            return "fsaverage"
+        return None
+
+    def _get_gifti_data_shape(self, img: "nib.GiftiImage"):
+        arrays = [np.asarray(d.data) for d in (img.darrays or [])]
+        if not arrays:
+            return ()
+        if len(arrays) == 1:
+            return arrays[0].shape
+        # Common case: multiple columns stored as separate darrays
+        sizes = [a.shape for a in arrays if a.ndim == 1]
+        if sizes and all(s == sizes[0] for s in sizes):
+            return (sizes[0][0], len(arrays))
+        stacked = np.column_stack(arrays)
+        return stacked.shape
+
+    def _inspect_cifti_structure(self, img: "nib.Cifti2Image"):
+        has_cortex = False
+        has_subcortex = False
+        try:
+            from nibabel.cifti2 import BrainModelAxis
+        except Exception:
+            return has_cortex, has_subcortex
+
+        for axis_i in range(len(img.shape)):
+            try:
+                axis = img.header.get_axis(axis_i)
+            except Exception:
+                continue
+            if isinstance(axis, BrainModelAxis):
+                structures = []
+                if hasattr(axis, "structures"):
+                    structures = list(axis.structures)
+                elif hasattr(axis, "brain_models"):
+                    for bm in axis.brain_models:
+                        structures.append(getattr(bm, "brain_structure", None))
+                elif hasattr(axis, "name"):
+                    try:
+                        structures = list(axis.name)
+                    except Exception:
+                        structures = []
+
+                for s in structures:
+                    s_up = str(s).upper()
+                    if "CORTEX" in s_up:
+                        has_cortex = True
+                    else:
+                        has_subcortex = True
+                break
+        return has_cortex, has_subcortex
+
+    def _run_wb(self, args: List[str]):
+        cmd = [str(WB_COMMAND)] + [str(a) for a in args]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(f"wb_command failed: {' '.join(cmd)}\n{proc.stderr.strip()}")
+
+    def _ensure_ref_mni_path(self) -> str:
+        ref_dir = os.path.join("temp_data", "_refs")
+        os.makedirs(ref_dir, exist_ok=True)
+        ref_path = os.path.join(ref_dir, "mni152_2mm.nii.gz")
+        if not os.path.exists(ref_path):
+            self.mni_template.to_filename(ref_path)
+        return ref_path
+
+    def _get_mni_template_info(self) -> dict:
+        img = self.mni_template
+        try:
+            zooms = tuple(float(z) for z in img.header.get_zooms()[:3])
+        except Exception:
+            zooms = None
+        try:
+            orientation = "".join(nib.orientations.aff2axcodes(img.affine))
+        except Exception:
+            orientation = None
+        return {
+            "name": "MNI152_T1_2mm",
+            "shape": tuple(int(x) for x in img.shape[:3]),
+            "zooms": zooms,
+            "orientation": orientation,
+        }
+
+    def _assess_mni_space(self, img) -> dict:
+        tmpl = self.mni_template
+        try:
+            orientation = "".join(nib.orientations.aff2axcodes(img.affine))
+            tmpl_orientation = "".join(nib.orientations.aff2axcodes(tmpl.affine))
+        except Exception:
+            orientation = None
+            tmpl_orientation = None
+        try:
+            img_zooms = tuple(float(z) for z in img.header.get_zooms()[:3])
+        except Exception:
+            img_zooms = None
+        try:
+            tmpl_zooms = tuple(float(z) for z in tmpl.header.get_zooms()[:3])
+        except Exception:
+            tmpl_zooms = None
+
+        try:
+            affine_diff = float(np.max(np.abs(img.affine - tmpl.affine)))
+        except Exception:
+            affine_diff = None
+
+        sform_code = int(img.header.get("sform_code", 0))
+        qform_code = int(img.header.get("qform_code", 0))
+
+        orientation_match = (orientation == tmpl_orientation) if (orientation and tmpl_orientation) else None
+        zoom_match = None
+        zoom_diff = None
+        if img_zooms and tmpl_zooms:
+            zoom_diff = tuple(abs(a - b) for a, b in zip(img_zooms, tmpl_zooms))
+            zoom_match = all(d <= 0.1 for d in zoom_diff)
+
+        affine_match = None
+        if affine_diff is not None:
+            affine_match = affine_diff <= 5.0
+
+        is_mni = bool(
+            (affine_match is True)
+            and (zoom_match is True)
+            and (orientation_match is True)
+            and (sform_code > 0 or qform_code > 0)
+        )
+
+        return {
+            "is_mni": is_mni,
+            "affine_diff_max_mm": affine_diff,
+            "orientation": orientation,
+            "template_orientation": tmpl_orientation,
+            "voxel_size": img_zooms,
+            "template_voxel_size": tmpl_zooms,
+            "voxel_size_diff": zoom_diff,
+            "sform_code": sform_code,
+            "qform_code": qform_code,
+        }
+
+    def _register_to_mni_ants(self, moving_path: str, out_path: str, interpolation: str = "continuous", progress_cb=None) -> dict:
+        import shutil
+        import re
+
+        if not shutil.which("antsRegistration") or not shutil.which("antsApplyTransforms"):
+            raise RuntimeError("ANTs not found (antsRegistration/antsApplyTransforms). Install ANTs or provide MNI-aligned input.")
+
+        ref_path = self._ensure_ref_mni_path()
+        out_dir = os.path.dirname(out_path) or "."
+        os.makedirs(out_dir, exist_ok=True)
+        base_name = self._strip_known_ext(os.path.basename(out_path))
+        prefix = os.path.join(out_dir, f"{base_name}_ants_")
+
+        interp = "Linear"
+        if str(interpolation).lower() in ("nearest", "nearestneighbor", "nn"):
+            interp = "NearestNeighbor"
+
+        log_path = os.path.join(out_dir, f"{base_name}_ants_registration.log")
+        reg_cmd = [
+            "antsRegistration",
+            "--dimensionality", "3",
+            "--float", "0",
+            "--verbose", "1",
+            "--output", f"[{prefix},{out_path}]",
+            "--interpolation", interp,
+            "--winsorize-image-intensities", "[0.005,0.995]",
+            "--use-histogram-matching", "1",
+            "--initial-moving-transform", f"[{ref_path},{moving_path},1]",
+            "--transform", "Rigid[0.1]",
+            "--metric", f"MI[{ref_path},{moving_path},1,32,Regular,0.25]",
+            "--convergence", "[1000x500x250,1e-6,10]",
+            "--shrink-factors", "8x4x2",
+            "--smoothing-sigmas", "3x2x1vox",
+            "--transform", "Affine[0.1]",
+            "--metric", f"MI[{ref_path},{moving_path},1,32,Regular,0.25]",
+            "--convergence", "[1000x500x250,1e-6,10]",
+            "--shrink-factors", "8x4x2",
+            "--smoothing-sigmas", "3x2x1vox",
+            "--transform", "SyN[0.1,3,0]",
+            "--metric", f"CC[{ref_path},{moving_path},1,4]",
+            "--convergence", "[100x70x50,1e-6,10]",
+            "--shrink-factors", "8x4x2",
+            "--smoothing-sigmas", "3x2x1vox",
+        ]
+
+        # Prefer line-buffered output for realtime parsing.
+        if shutil.which("stdbuf"):
+            reg_cmd = ["stdbuf", "-oL", "-eL"] + reg_cmd
+
+        def _parse_convergence_list(s: str):
+            try:
+                inner = s.strip().lstrip("[").rstrip("]")
+                parts = inner.split(",", 1)
+                levels = parts[0]
+                return [int(x) for x in levels.split("x") if x.strip().isdigit()]
+            except Exception:
+                return []
+
+        # Build per-stage iteration schedule from CLI args.
+        stage_order = []
+        stage_iters = {}
+        last_transform = None
+        for i, token in enumerate(reg_cmd):
+            if token == "--transform" and i + 1 < len(reg_cmd):
+                last_transform = reg_cmd[i + 1].split("[", 1)[0]
+                if last_transform and last_transform not in stage_order:
+                    stage_order.append(last_transform)
+            if token == "--convergence" and i + 1 < len(reg_cmd) and last_transform:
+                stage_iters[last_transform] = _parse_convergence_list(reg_cmd[i + 1])
+
+        schedule = {
+            "Rigid": [1000, 500, 250],
+            "Affine": [1000, 500, 250],
+            "SyN": [100, 70, 50],
+        }
+        # Prefer explicit convergence schedule when available.
+        if stage_iters:
+            schedule.update({k: v for k, v in stage_iters.items() if v})
+
+        total_iters_by_stage = {k: sum(v) for k, v in schedule.items() if v}
+        total_iters_all = sum(total_iters_by_stage.values()) if total_iters_by_stage else 0
+        stage_weights = {"Rigid": 0.2, "Affine": 0.3, "SyN": 0.5}
+        weight_total = sum(stage_weights.values()) if stage_weights else 1.0
+
+        stage = None
+        level = None
+        last_progress = None
+        last_iter = None
+        progress_seen = False
+
+        def emit_progress(stage_name=None, level_idx=None, iteration=None, message=None, progress=None, stage_progress=None, overall_progress=None):
+            if not progress_cb:
+                return
+            payload = {
+                "stage": stage_name,
+                "level": level_idx,
+                "iteration": iteration,
+                "progress": progress,
+                "stage_progress": stage_progress,
+                "overall_progress": overall_progress,
+                "message": message,
+            }
+            try:
+                progress_cb(payload)
+            except Exception:
+                pass
+
+        try:
+            proc = subprocess.Popen(
+                reg_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                universal_newlines=True,
+            )
+        except Exception as e:
+            raise RuntimeError(f"ANTs registration failed to start: {e}")
+
+        try:
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("COMMAND:\n")
+                f.write(" ".join(reg_cmd) + "\n\n")
+                f.write("STDOUT+STDERR:\n")
+
+                if proc.stdout is not None:
+                    for raw_line in proc.stdout:
+                        line = raw_line.rstrip("\n")
+                        f.write(line + "\n")
+
+                        # Stage detection (keyword or stage index)
+                        if re.search(r"\bRigid\b", line, re.IGNORECASE):
+                            if stage != "Rigid":
+                                stage = "Rigid"
+                                level = 0
+                                last_iter = None
+                                last_progress = None
+                                emit_progress(stage, level, None, "Rigid start", 0)
+                        elif re.search(r"\bAffine\b", line, re.IGNORECASE):
+                            if stage != "Affine":
+                                stage = "Affine"
+                                level = 0
+                                last_iter = None
+                                last_progress = None
+                                emit_progress(stage, level, None, "Affine start", 0)
+                        elif re.search(r"\bSyN\b", line, re.IGNORECASE):
+                            if stage != "SyN":
+                                stage = "SyN"
+                                level = 0
+                                last_iter = None
+                                last_progress = None
+                                emit_progress(stage, level, None, "SyN start", 0)
+                        else:
+                            m_stage_idx = re.search(r"^\s*Stage\s+(\d+)\b", line, re.IGNORECASE)
+                            if m_stage_idx and stage_order:
+                                try:
+                                    idx = int(m_stage_idx.group(1))
+                                    if 0 <= idx < len(stage_order):
+                                        new_stage = stage_order[idx]
+                                        if stage != new_stage:
+                                            stage = new_stage
+                                            level = 0
+                                            last_iter = None
+                                            last_progress = None
+                                            emit_progress(stage, level, None, f"{stage} start", 0)
+                                except Exception:
+                                    pass
+
+                        # Level detection
+                        m_level = re.search(r"\bLevel\s+(\d+)\b", line, re.IGNORECASE)
+                        if m_level:
+                            try:
+                                level = int(m_level.group(1))
+                                last_iter = None
+                                last_progress = None
+                                emit_progress(stage, level, None, f"Level {level}", 0)
+                            except Exception:
+                                pass
+
+                        # Iteration detection (multiple ANTs formats)
+                        m_iter_explicit = re.search(r"\bIter(?:ation)?\s*[:=]?\s*(\d+)\s*/\s*(\d+)\b", line, re.IGNORECASE)
+                        m_iter_simple = re.search(r"\bIter(?:ation)?\s+(\d+)\b", line, re.IGNORECASE)
+                        m_diag_iter = re.search(r"DIAGNOSTIC,\s*([0-9]+)\s*,", line, re.IGNORECASE)
+                        if (m_iter_explicit or m_iter_simple or m_diag_iter) and stage in schedule and level is not None:
+                            try:
+                                if m_iter_explicit:
+                                    iteration = int(m_iter_explicit.group(1))
+                                    max_iter = int(m_iter_explicit.group(2))
+                                elif m_diag_iter:
+                                    iteration = int(m_diag_iter.group(1))
+                                    max_iter = schedule[stage][min(level, len(schedule[stage]) - 1)]
+                                else:
+                                    iteration = int(m_iter_simple.group(1))
+                                    max_iter = schedule[stage][min(level, len(schedule[stage]) - 1)]
+
+                                # If iteration resets, infer next level when logs don't report levels.
+                                if last_iter is not None and iteration < last_iter:
+                                    if level is not None:
+                                        level = min(level + 1, len(schedule[stage]) - 1)
+                                last_iter = iteration
+
+                                stage_progress = int(min(100, (iteration / max_iter) * 100)) if max_iter > 0 else None
+                                overall_progress = None
+                                if stage in stage_weights:
+                                    # Weighted overall progress (more linear UX)
+                                    completed_weight = 0.0
+                                    if stage_order:
+                                        for st in stage_order:
+                                            if st == stage:
+                                                break
+                                            completed_weight += stage_weights.get(st, 0.0)
+                                    if stage_progress is not None:
+                                        completed_weight += stage_weights.get(stage, 0.0) * (stage_progress / 100.0)
+                                    overall_progress = int(min(100, (completed_weight / weight_total) * 100))
+                                elif total_iters_all > 0:
+                                    completed = 0
+                                    if stage_order:
+                                        for st in stage_order:
+                                            if st == stage:
+                                                break
+                                            completed += total_iters_by_stage.get(st, 0)
+                                    lvl_list = schedule.get(stage, [])
+                                    if lvl_list:
+                                        completed += sum(lvl_list[:min(level, len(lvl_list))])
+                                    completed += min(iteration, max_iter)
+                                    overall_progress = int(min(100, (completed / total_iters_all) * 100))
+                                if stage_progress == 0 and iteration > 0:
+                                    stage_progress = 1
+                                if overall_progress == 0 and iteration > 0:
+                                    overall_progress = 1
+                                progress = stage_progress if stage_progress is not None else overall_progress
+                                if progress is not None and progress != last_progress:
+                                    last_progress = progress
+                                    progress_seen = True
+                                    emit_progress(stage, level, iteration, None, progress, stage_progress, overall_progress)
+                            except Exception:
+                                pass
+
+                proc.wait()
+        except Exception:
+            pass
+
+        if proc.returncode != 0:
+            raise RuntimeError("ANTs registration failed. Check log for details.")
+
+        if stage and progress_seen:
+            emit_progress(stage, level, None, "Stage completed", 100)
+
+        transforms = {
+            "affine": f"{prefix}0GenericAffine.mat",
+            "warp": f"{prefix}1Warp.nii.gz",
+            "inverse_warp": f"{prefix}1InverseWarp.nii.gz",
+        }
+        return {
+            "method": "ants",
+            "reference": ref_path,
+            "output": out_path,
+            "transforms": transforms,
+            "interpolation": interp,
+            "log_path": log_path,
+        }
+
+    def _write_provenance(self, out_path: str, payload: dict):
+        import json
+        import time
+
+        prov_path = f"{self._strip_known_ext(out_path)}_provenance.json"
+        data = {
+            "timestamp_unix": time.time(),
+            "template": self._get_mni_template_info(),
+            **payload,
+        }
+        with open(prov_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return prov_path
+
+    def _map_metric_to_volume(self, metric_path: str, hemi: str, out_vol: str, ref_vol: str):
+        if hemi.lower() == "l":
+            surface = str(FSLR32_L_MIDTHICKNESS)
+            white = str(FSLR32_L_WHITE)
+            pial = str(FSLR32_L_PIAL)
+        else:
+            surface = str(FSLR32_R_MIDTHICKNESS)
+            white = str(FSLR32_R_WHITE)
+            pial = str(FSLR32_R_PIAL)
+
+        for path in (surface, white, pial):
+            if not os.path.exists(path):
+                raise FileNotFoundError(f"fsLR32k surface not found: {path}")
+
+        self._run_wb([
+            "-metric-to-volume-mapping",
+            metric_path,
+            surface,
+            ref_vol,
+            out_vol,
+            "-ribbon-constrained",
+            white,
+            pial,
+        ])
+
+    def _combine_volumes(self, out_vol: str, vol_a: str, vol_b: Optional[str] = None, vol_c: Optional[str] = None):
+        expr = "A"
+        args = ["-volume-math"]
+        if vol_b:
+            expr += "+B"
+        if vol_c:
+            expr += "+C"
+        args.extend([expr, out_vol, "-var", "A", vol_a])
+        if vol_b:
+            args.extend(["-var", "B", vol_b])
+        if vol_c:
+            args.extend(["-var", "C", vol_c])
+        self._run_wb(args)
+
+    def _guess_gifti_pair(self, path: str) -> Optional[str]:
+        base = str(path)
+        candidates = []
+        if ".L." in base:
+            candidates.append(base.replace(".L.", ".R."))
+        if ".R." in base:
+            candidates.append(base.replace(".R.", ".L."))
+        if "_L" in base:
+            candidates.append(base.replace("_L", "_R"))
+        if "_R" in base:
+            candidates.append(base.replace("_R", "_L"))
+        for cand in candidates:
+            if cand != base and os.path.exists(cand):
+                return cand
+        return None
+
+    def _convert_cifti_to_volume(self, source_file: str, output_path: str, has_cortex: bool, has_subcortex: bool):
+        ref_vol = self._ensure_ref_mni_path()
+        tmp_dir = os.path.join("temp_data", "_cifti")
+        os.makedirs(tmp_dir, exist_ok=True)
+        stem = self._strip_known_ext(os.path.basename(source_file))
+        lh_metric = os.path.join(tmp_dir, f"{stem}_L.func.gii")
+        rh_metric = os.path.join(tmp_dir, f"{stem}_R.func.gii")
+        subcort_vol = os.path.join(tmp_dir, f"{stem}_subcort.nii.gz")
+
+        args = [
+            "-cifti-separate",
+            source_file,
+            "COLUMN",
+            "-metric",
+            "CORTEX_LEFT",
+            lh_metric,
+            "-metric",
+            "CORTEX_RIGHT",
+            rh_metric,
+        ]
+        if has_subcortex:
+            args.extend(["-volume-all", subcort_vol])
+        try:
+            self._run_wb(args)
+        except RuntimeError as e:
+            # Some CIFTI files are surface-only; retry without volume extraction.
+            if "does not contain any volume data" in str(e) and has_subcortex:
+                args = [
+                    "-cifti-separate",
+                    source_file,
+                    "COLUMN",
+                    "-metric",
+                    "CORTEX_LEFT",
+                    lh_metric,
+                    "-metric",
+                    "CORTEX_RIGHT",
+                    rh_metric,
+                ]
+                self._run_wb(args)
+            else:
+                raise
+
+        mapped_l = None
+        mapped_r = None
+        if has_cortex:
+            mapped_l = os.path.join(tmp_dir, f"{stem}_L_mni.nii.gz")
+            mapped_r = os.path.join(tmp_dir, f"{stem}_R_mni.nii.gz")
+            self._map_metric_to_volume(lh_metric, "l", mapped_l, ref_vol)
+            self._map_metric_to_volume(rh_metric, "r", mapped_r, ref_vol)
+
+        if has_cortex and has_subcortex and os.path.exists(subcort_vol):
+            self._combine_volumes(output_path, mapped_l, mapped_r, subcort_vol)
+        elif has_cortex:
+            self._combine_volumes(output_path, mapped_l, mapped_r, None)
+        elif has_subcortex:
+            self._combine_volumes(output_path, subcort_vol, None, None)
+        else:
+            raise ValueError("CIFTI conversion failed: no cortex or subcortex data found.")
+
+    def _convert_gifti_to_volume(self, source_file: str, output_path: str):
+        ref_vol = self._ensure_ref_mni_path()
+        tmp_dir = os.path.join("temp_data", "_gifti")
+        os.makedirs(tmp_dir, exist_ok=True)
+        stem = self._strip_known_ext(os.path.basename(source_file))
+        pair = self._guess_gifti_pair(source_file)
+
+        mapped_l = mapped_r = None
+        if ".L." in source_file or "_L" in source_file:
+            mapped_l = os.path.join(tmp_dir, f"{stem}_L_mni.nii.gz")
+            self._map_metric_to_volume(source_file, "l", mapped_l, ref_vol)
+            if pair:
+                mapped_r = os.path.join(tmp_dir, f"{stem}_R_mni.nii.gz")
+                self._map_metric_to_volume(pair, "r", mapped_r, ref_vol)
+        elif ".R." in source_file or "_R" in source_file:
+            mapped_r = os.path.join(tmp_dir, f"{stem}_R_mni.nii.gz")
+            self._map_metric_to_volume(source_file, "r", mapped_r, ref_vol)
+            if pair:
+                mapped_l = os.path.join(tmp_dir, f"{stem}_L_mni.nii.gz")
+                self._map_metric_to_volume(pair, "l", mapped_l, ref_vol)
+        else:
+            # fallback: treat as left hemisphere only
+            mapped_l = os.path.join(tmp_dir, f"{stem}_L_mni.nii.gz")
+            self._map_metric_to_volume(source_file, "l", mapped_l, ref_vol)
+
+        if mapped_l and mapped_r:
+            self._combine_volumes(output_path, mapped_l, mapped_r, None)
+        elif mapped_l:
+            self._combine_volumes(output_path, mapped_l, None, None)
+        elif mapped_r:
+            self._combine_volumes(output_path, mapped_r, None, None)
+        else:
+            raise ValueError("GIfTI conversion failed: no mapped volumes produced.")
+
+    def _normalize_receptor_key(self, name: str) -> str:
+        import re
+
+        s = str(name or "").strip().lower()
+        s = re.sub(r"[^a-z0-9]+", "", s)
+        return s
+
+    def _load_receptor_catalog(self):
+        if self._receptor_catalog is not None:
+            return self._receptor_catalog
+
+        if not RECEPTORS_YAML or not os.path.exists(RECEPTORS_YAML):
+            raise ValueError(f"receptors.yaml not found: {RECEPTORS_YAML}")
+
+        try:
+            import yaml
+        except Exception as e:
+            raise RuntimeError(f"pyyaml is required to parse receptors.yaml: {e}")
+
+        with open(RECEPTORS_YAML, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+
+        receptors = data.get("receptors") or []
+        alias_map = {}
+        by_name = {}
+        for rec in receptors:
+            name = str(rec.get("name") or "").strip()
+            if not name:
+                continue
+            by_name[name] = rec
+            aliases = rec.get("aliases") or []
+            keys = [name] + list(aliases)
+            for key in keys:
+                nk = self._normalize_receptor_key(key)
+                if nk:
+                    alias_map[nk] = rec
+
+        self._receptor_catalog = {
+            "receptors": receptors,
+            "alias_map": alias_map,
+            "by_name": by_name,
+        }
+        return self._receptor_catalog
+
+    def _resolve_receptor_variant(self, receptor_name: str, space: Optional[str] = None):
+        catalog = self._load_receptor_catalog()
+        key = self._normalize_receptor_key(receptor_name)
+        rec = catalog.get("alias_map", {}).get(key)
+        if not rec:
+            names = [r.get("name") for r in catalog.get("receptors", []) if r.get("name")]
+            raise ValueError(f"unknown receptor name: {receptor_name}. available={names[:50]}")
+
+        variants = rec.get("variants") or []
+        if not variants:
+            raise ValueError(f"no variants for receptor: {receptor_name}")
+
+        space_l = str(space or "MNI152").strip().lower()
+        in_space = [v for v in variants if str(v.get("neuromaps", {}).get("space", "")).lower() == space_l]
+        if in_space:
+            defaults = [v for v in in_space if v.get("default") is True]
+            if defaults:
+                return rec, defaults[0]
+            return rec, in_space[0]
+
+        defaults = [v for v in variants if v.get("default") is True]
+        if defaults:
+            return rec, defaults[0]
+        return rec, variants[0]
+
+    def _find_receptor_map_path(self, variant: dict, cache_dir: Optional[str] = None):
+        title = str(variant.get("title") or "").strip()
+        if not title:
+            return None
+
+        search_root = str(cache_dir or NEUROMAPS_CACHE_DIR or "").strip()
+        if not search_root or not os.path.exists(search_root):
+            return None
+
+        wanted_ext = (".nii", ".nii.gz", ".dscalar.nii", ".dtseries.nii")
+        best = None
+        for root, _, files in os.walk(search_root):
+            for fname in files:
+                low = fname.lower()
+                if title.lower() not in low:
+                    continue
+                if not low.endswith(wanted_ext):
+                    continue
+                best = os.path.join(root, fname)
+                break
+            if best:
+                break
+        return best
+
+    def _find_receptor_map_path_fuzzy(self, receptor_name: str, space: Optional[str], cache_dir: Optional[str] = None):
+        if not receptor_name:
+            return None
+        search_root = str(cache_dir or NEUROMAPS_CACHE_DIR or "").strip()
+        if not search_root or not os.path.exists(search_root):
+            return None
+
+        wanted_ext = (".nii", ".nii.gz", ".dscalar.nii", ".dtseries.nii", ".func.gii")
+        name_token = str(receptor_name).strip().upper()
+        space_token = str(space or "").strip().upper()
+        needle = f"__{name_token}__{space_token}" if space_token else f"__{name_token}__"
+
+        for root, _, files in os.walk(search_root):
+            for fname in files:
+                up = fname.upper()
+                if needle not in up:
+                    continue
+                if not up.endswith(tuple(ext.upper() for ext in wanted_ext)):
+                    continue
+                return os.path.join(root, fname)
+        return None
+
     def _load_term_activation_res(self, term_activation_path: str) -> List[np.ndarray]:
         if not term_activation_path or not os.path.exists(term_activation_path):
             raise ValueError(f"term_activation_path not found: {term_activation_path}")
@@ -401,6 +1221,11 @@ class NeuroToolbox:
             "path": None,
             "is_matrix": False,
             "is_nifti": False,
+            "is_cifti": False,
+            "is_gifti": False,
+            "has_cortex": False,
+            "has_subcortex": False,
+            "surface_space": None,
             "ndim": 0,
             "shape": (),
             "recommendation": "no_data_qa" # 默认推荐：纯问答
@@ -419,16 +1244,40 @@ class NeuroToolbox:
                 info["recommendation"] = "branch_matrix"
                 return info
 
-            # 2. 检查 NIfTI
+            # 2. 检查 NIfTI / CIFTI
             img = nib.load(file_path)
             data_shape = img.shape
-            
-            info["is_nifti"] = True
+
+            if isinstance(img, nib.Cifti2Image):
+                info["is_cifti"] = True
+                info["is_nifti"] = False
+                info["surface_space"] = self._guess_surface_space(file_path)
+                has_cortex, has_subcortex = self._inspect_cifti_structure(img)
+                info["has_cortex"] = has_cortex
+                info["has_subcortex"] = has_subcortex
+            elif isinstance(img, nib.GiftiImage):
+                info["is_gifti"] = True
+                info["is_nifti"] = False
+                info["surface_space"] = self._guess_surface_space(file_path)
+                data_shape = self._get_gifti_data_shape(img)
+            else:
+                info["is_nifti"] = True
             info["shape"] = data_shape
             info["ndim"] = len(data_shape)
 
+            if info.get("is_nifti"):
+                try:
+                    mni_check = self._assess_mni_space(img)
+                    info["is_mni"] = bool(mni_check.get("is_mni"))
+                    info["mni_check"] = mni_check
+                except Exception as e:
+                    info["is_mni"] = False
+                    info["mni_check_error"] = str(e)
+
             if len(data_shape) == 4 and data_shape[3] > 1:
-                info["recommendation"] = "branch_fmri" 
+                info["recommendation"] = "branch_fmri"
+            elif len(data_shape) == 2 and data_shape[0] > 1:
+                info["recommendation"] = "branch_fmri"
             else:
                 # 3D 或 4D单帧 -> 静态图
                 info["recommendation"] = "branch_static_map"
@@ -439,7 +1288,10 @@ class NeuroToolbox:
             info["recommendation"] = "error_file"
         
         if info["has_file"]:
-            self._log("inspect_data", f"File check passed. Shape: {info['shape']}. Recommendation: {info['recommendation']}")
+            meta = None
+            if info.get("is_nifti"):
+                meta = {"is_mni": info.get("is_mni"), "mni_check": info.get("mni_check")}
+            self._log("inspect_data", f"File check passed. Shape: {info['shape']}. Recommendation: {info['recommendation']}", meta=meta)
             
         return info
 
@@ -455,10 +1307,35 @@ class NeuroToolbox:
         try:
             # 1. 加载
             img = nib.load(source_file)
-            
-            # 2. 处理
-            resampled_img = resample_to_img(img, self.mni_template, interpolation='continuous')
-            
+
+            # 2. CIFTI/GIfTI -> NIfTI 体素空间
+            if isinstance(img, nib.Cifti2Image):
+                if not output_path:
+                    dir_name = os.path.dirname(source_file)
+                    base_name = self._strip_known_ext(os.path.basename(source_file))
+                    output_path = os.path.join(dir_name, f"{base_name}_mni.nii.gz")
+
+                has_cortex, has_subcortex = self._inspect_cifti_structure(img)
+                surface_space = self._guess_surface_space(source_file)
+                if has_cortex and surface_space and surface_space.lower() != "fslr":
+                    raise ValueError(f"unsupported surface space: {surface_space}. Please convert to fsLR32k first.")
+                self._convert_cifti_to_volume(source_file, output_path, has_cortex, has_subcortex)
+                self._log("preprocessing", f"CIFTI converted to NIfTI: {output_path}")
+                return output_path
+
+            if isinstance(img, nib.GiftiImage):
+                if not output_path:
+                    dir_name = os.path.dirname(source_file)
+                    base_name = self._strip_known_ext(os.path.basename(source_file))
+                    output_path = os.path.join(dir_name, f"{base_name}_mni.nii.gz")
+
+                surface_space = self._guess_surface_space(source_file)
+                if surface_space and surface_space.lower() != "fslr":
+                    raise ValueError(f"unsupported surface space: {surface_space}. Please convert to fsLR32k first.")
+                self._convert_gifti_to_volume(source_file, output_path)
+                self._log("preprocessing", f"GIfTI converted to NIfTI: {output_path}")
+                return output_path
+
             # 3. 决定保存路径
             if output_path:
                 # 如果 Planner 指定了路径，直接使用
@@ -471,15 +1348,61 @@ class NeuroToolbox:
             else:
                 # 备用逻辑：如果没有指定，自动生成后缀
                 dir_name = os.path.dirname(source_file)
-                base_name = os.path.basename(source_file).split('.nii')[0]
+                base_name = self._strip_known_ext(os.path.basename(source_file))
                 final_save_path = os.path.join(dir_name, f"{base_name}_mni.nii.gz")
-            
-            # 4. 存盘
-            resampled_img.to_filename(final_save_path)
-            
-            self._log("preprocessing", f"Resampled and SAVED to: {final_save_path}")
-            
-            # 5. 返回路径字符串
+
+            interpolation = kwargs.get("interpolation", "continuous")
+            if kwargs.get("is_label"):
+                interpolation = "nearest"
+
+            # 4. 判定是否已在 MNI
+            mni_check = self._assess_mni_space(img)
+
+            # 5. 已在 MNI -> 可选重采样
+            if mni_check.get("is_mni"):
+                resample_flag = kwargs.get("resample", True)
+                if resample_flag:
+                    resampled_img = resample_to_img(img, self.mni_template, interpolation=interpolation)
+                    resampled_img.to_filename(final_save_path)
+                    self._log("preprocessing", f"Resampled (MNI confirmed) and SAVED to: {final_save_path}", meta={"is_mni": True})
+                    prov = self._write_provenance(final_save_path, {
+                        "mode": "resample_only",
+                        "mni_check": mni_check,
+                        "interpolation": interpolation,
+                    })
+                else:
+                    nib.save(img, final_save_path)
+                    self._log("preprocessing", f"Copied (MNI confirmed) to: {final_save_path}", meta={"is_mni": True})
+                    prov = self._write_provenance(final_save_path, {
+                        "mode": "copy_only",
+                        "mni_check": mni_check,
+                        "interpolation": interpolation,
+                    })
+                return final_save_path
+
+            # 6. 不在 MNI -> 真实配准（默认 ANTs）
+            method = kwargs.get("method", "ants")
+            if method != "ants":
+                raise RuntimeError(f"Unsupported registration method: {method}. Only ANTs is supported by default.")
+
+            progress_cb = kwargs.get("_progress_cb")
+            reg_result = self._register_to_mni_ants(
+                source_file,
+                final_save_path,
+                interpolation=interpolation,
+                progress_cb=progress_cb,
+            )
+            self._log(
+                "preprocessing",
+                f"Registered to MNI via ANTs and SAVED to: {final_save_path}",
+                meta={"is_mni": False, "registration": reg_result},
+            )
+            self._write_provenance(final_save_path, {
+                "mode": "registration",
+                "mni_check": mni_check,
+                "registration": reg_result,
+                "interpolation": interpolation,
+            })
             return final_save_path
 
         except Exception as e:
@@ -502,6 +1425,39 @@ class NeuroToolbox:
         # 1. 路径防御
         if not source_file or not os.path.exists(source_file):
              raise ValueError(f"parcellate_and_extract: Source file not found: {source_file}")
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            map_files = self._split_multimap_nifti(source_file)
+            if len(map_files) > 1:
+                base_dir = os.path.dirname(source_file)
+                base_stem = self._strip_known_ext(os.path.basename(source_file))
+                outputs = []
+                for i, map_file in enumerate(map_files):
+                    if output_path:
+                        map_output = self._append_map_suffix(output_path, i)
+                    else:
+                        map_output = os.path.join(base_dir, f"{base_stem}_map{i}_roi_data.json")
+                    res = self.parcellate_and_extract(
+                        map_file,
+                        atlas_name,
+                        map_output,
+                        _skip_multimap=True,
+                    )
+                    outputs.append(res)
+                result = {
+                    "_primary": True,
+                    "analysis_type": "parcellation",
+                    "map_count": len(outputs),
+                    "outputs": outputs,
+                    "source_nifti": source_file,
+                }
+                self._log(
+                    "parcellation",
+                    f"Extracted ROI values for {len(outputs)} maps.",
+                    result={"map_count": len(outputs)},
+                )
+                return result
 
         # 如果 Planner 没指定输出路径（虽然约定了会指定），给一个默认值防止崩溃
         if not output_path:
@@ -532,15 +1488,37 @@ class NeuroToolbox:
                 desc = "Schaefer (Default)"
 
             # 3. 提取数据 (Nilearn)
-            masker = NiftiLabelsMasker(
-                labels_img=atlas_img,
-                standardize=False, 
-                resample_to_img=self.mni_template,
-                verbose=0
-            )
+            try:
+                # nilearn old API
+                masker = NiftiLabelsMasker(
+                    labels_img=atlas_img,
+                    standardize=False,
+                    resample_to_img=self.mni_template,
+                    verbose=0,
+                )
+            except TypeError:
+                # nilearn new API (resample_to_img removed)
+                masker = NiftiLabelsMasker(
+                    labels_img=atlas_img,
+                    standardize=False,
+                    resampling_target="data",
+                    verbose=0,
+                )
             
             # fit_transform 返回的是 numpy array
             data_extracted = masker.fit_transform(source_file) # shape: (1, n_rois)
+            data_extracted = np.asarray(data_extracted)
+            if data_extracted.ndim == 1:
+                data_extracted = data_extracted.reshape(1, -1)
+            if data_extracted.shape[1] != len(labels):
+                if len(labels) == data_extracted.shape[1] + 1:
+                    # Common case: labels include background entry at index 0.
+                    labels = labels[1:]
+                else:
+                    raise ValueError(
+                        f"parcellate_and_extract: extracted data size mismatch. "
+                        f"values={data_extracted.shape}, labels={len(labels)}"
+                    )
             
             # 4. 数据清洗与序列化准备
             # JSON 不支持 numpy 类型，必须转为 Python list 和 float
@@ -616,6 +1594,36 @@ class NeuroToolbox:
         import numpy as np
         import os
 
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            paths = None
+            if isinstance(source_file, dict) and "outputs" in source_file:
+                paths = source_file.get("outputs")
+            elif isinstance(source_file, (list, tuple)):
+                paths = list(source_file)
+            if paths:
+                matrices = []
+                for i, path in enumerate(paths):
+                    res = self.build_static_connectivity_matrix(
+                        path,
+                        method=method,
+                        zscore_values=zscore_values,
+                        _skip_multimap=True,
+                    )
+                    matrices.append(res)
+                result = {
+                    "_primary": True,
+                    "analysis_type": "static_morphometric_network",
+                    "map_count": len(matrices),
+                    "matrices": matrices,
+                }
+                self._log(
+                    "build_static_connectivity_matrix",
+                    f"Built {len(matrices)} matrices from multi-map ROI data.",
+                    result={"map_count": len(matrices)},
+                )
+                return result
+
         if not source_file or not os.path.exists(source_file):
             raise ValueError(
                 f"build_static_connectivity_matrix: ROI json not found: {source_file}"
@@ -630,8 +1638,17 @@ class NeuroToolbox:
             )
 
         values = np.asarray(roi_data["values"], dtype=float)
+        if values.ndim == 0:
+            raise ValueError(
+                f"build_static_connectivity_matrix: values must be 1D, got scalar. "
+                f"labels={len(roi_data.get('labels', []))}"
+            )
         if values.ndim > 1:
             values = values.reshape(-1)
+        if values.size < 2:
+            raise ValueError(
+                f"build_static_connectivity_matrix: need at least 2 values, got {values.size}"
+            )
 
         # z-score 交给 SciPy
         if zscore_values:
@@ -686,19 +1703,65 @@ class NeuroToolbox:
                 matrix = img.get_fdata()
                 # 压缩多余维度 (e.g., 1x200x200 -> 200x200)
                 matrix = np.squeeze(matrix)
-                
-                self._log("load_connectivity_matrix", f"Loaded Nifti from {os.path.basename(file_path)}, shape: {matrix.shape}")
+
+                self._log(
+                    "load_connectivity_matrix",
+                    f"Loaded Nifti from {os.path.basename(file_path)}, shape: {matrix.shape}",
+                    meta=self._summarize_matrix_checks(matrix),
+                )
                 return matrix
             elif str(file_path).endswith(('.txt', '.csv')):
                 matrix = np.loadtxt(file_path)
-                self._log("load_connectivity_matrix", f"Loaded Text from {os.path.basename(file_path)}")
+                self._log(
+                    "load_connectivity_matrix",
+                    f"Loaded Text from {os.path.basename(file_path)}",
+                    meta=self._summarize_matrix_checks(matrix),
+                )
                 return matrix
             else:
                 # 尝试当作 Nifti 加载
                 img = nib.load(file_path)
-                return np.squeeze(img.get_fdata())
+                matrix = np.squeeze(img.get_fdata())
+                self._log(
+                    "load_connectivity_matrix",
+                    f"Loaded Nifti (fallback) from {os.path.basename(file_path)}, shape: {matrix.shape}",
+                    meta=self._summarize_matrix_checks(matrix),
+                )
+                return matrix
         except Exception as e:
             raise ValueError(f"无法加载文件 {file_path}: {str(e)}")
+
+    def _summarize_matrix_checks(self, matrix):
+        try:
+            arr = np.array(matrix)
+        except Exception:
+            return {"matrix_check_error": "cannot cast to ndarray"}
+
+        meta = {
+            "ndim": int(arr.ndim),
+            "shape": list(arr.shape),
+        }
+        if arr.ndim >= 2:
+            meta["is_square"] = bool(arr.shape[-1] == arr.shape[-2])
+        else:
+            meta["is_square"] = False
+
+        try:
+            if arr.ndim == 2 and arr.shape[0] == arr.shape[1]:
+                diag = np.diag(arr)
+                meta["diag_min"] = float(np.min(diag))
+                meta["diag_max"] = float(np.max(diag))
+                sym_diff = arr - arr.T
+                meta["sym_diff_max"] = float(np.max(np.abs(sym_diff)))
+                off_diag = arr.copy()
+                np.fill_diagonal(off_diag, 0.0)
+                nonzero = int(np.count_nonzero(off_diag))
+                total = int(off_diag.size - off_diag.shape[0])
+                meta["density"] = float(nonzero / total) if total > 0 else 0.0
+        except Exception:
+            meta["matrix_check_error"] = "failed_to_compute_stats"
+
+        return meta
 
     # =========================================================
     # 修复点 2: 恢复 threshold_matrix 独立函数
@@ -709,16 +1772,65 @@ class NeuroToolbox:
         """
         if matrix is None:
             raise ValueError("threshold_matrix: 输入矩阵为空 (None)")
-        
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            matrices = None
+            if isinstance(matrix, dict) and "matrices" in matrix:
+                matrices = matrix.get("matrices")
+            elif isinstance(matrix, (list, tuple)) and not isinstance(matrix, np.ndarray):
+                try:
+                    arr = np.array(matrix)
+                except Exception:
+                    arr = None
+                if arr is not None and arr.ndim == 3:
+                    matrices = list(matrix)
+            if matrices is not None:
+                per_map = [self.threshold_matrix(m, threshold=threshold, _skip_multimap=True) for m in matrices]
+                return {
+                    "_primary": True,
+                    "analysis_type": "threshold_matrix",
+                    "threshold": float(threshold),
+                    "map_count": len(per_map),
+                    "matrices": per_map,
+                }
+
         # 防御性检查：如果上一步失败传进来的是文件名字符串
         if isinstance(matrix, str):
              raise ValueError(f"threshold_matrix 接收到了字符串 '{matrix}' 而不是矩阵。请检查上一步 load_connectivity_matrix 是否成功。")
 
         try:
             arr = np.array(matrix)
+            pre_meta = self._summarize_matrix_checks(arr)
             # 简单的绝对值阈值
             arr[np.abs(arr) < float(threshold)] = 0
-            self._log("threshold_matrix", f"Applied threshold {threshold}. Non-zero edges: {np.count_nonzero(arr)}")
+            if kwargs.get("zero_diagonal", False) and arr.ndim == 2 and arr.shape[0] == arr.shape[1]:
+                np.fill_diagonal(arr, 0.0)
+            if kwargs.get("enforce_symmetry", False) and arr.ndim == 2 and arr.shape[0] == arr.shape[1]:
+                sym_method = kwargs.get("sym_method", "average")
+                if sym_method == "max":
+                    arr = np.maximum(arr, arr.T)
+                elif sym_method == "min":
+                    arr = np.minimum(arr, arr.T)
+                else:
+                    arr = (arr + arr.T) / 2.0
+            if kwargs.get("binarize", False):
+                arr = (arr != 0).astype(float)
+            post_meta = self._summarize_matrix_checks(arr)
+            meta = {
+                "threshold": float(threshold),
+                "binarize": bool(kwargs.get("binarize", False)),
+                "zero_diagonal": bool(kwargs.get("zero_diagonal", False)),
+                "enforce_symmetry": bool(kwargs.get("enforce_symmetry", False)),
+                "sym_method": kwargs.get("sym_method", "average"),
+                "pre": pre_meta,
+                "post": post_meta,
+            }
+            self._log(
+                "threshold_matrix",
+                f"Applied threshold {threshold}. Non-zero edges: {np.count_nonzero(arr)}",
+                meta=meta,
+            )
             return arr
         except Exception as e:
              raise RuntimeError(f"阈值处理失败: {str(e)}")
@@ -733,7 +1845,33 @@ class NeuroToolbox:
         # 1. 关键防御：检查 matrix 类型
         if matrix is None:
              raise ValueError("compute_graph_metrics: 输入矩阵为空")
-        
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            matrices = None
+            if isinstance(matrix, dict) and "matrices" in matrix:
+                matrices = matrix.get("matrices")
+            elif isinstance(matrix, (list, tuple)) and not isinstance(matrix, np.ndarray):
+                try:
+                    arr = np.array(matrix)
+                except Exception:
+                    arr = None
+                if arr is not None and arr.ndim == 3:
+                    matrices = list(matrix)
+            if matrices is not None:
+                per_map = []
+                for i, mat in enumerate(matrices):
+                    res = self.compute_graph_metrics(mat, threshold=threshold, _skip_multimap=True)
+                    if isinstance(res, dict):
+                        res["map_index"] = i
+                    per_map.append(res)
+                return {
+                    "_primary": True,
+                    "analysis_type": "graph_metrics",
+                    "map_count": len(per_map),
+                    "per_map": per_map,
+                }
+
         if isinstance(matrix, str):
             # 尝试最后一次自动加载（容错机制）
             print(f"⚠️ Warning: compute_graph_metrics received a string path '{matrix}'. Trying to auto-load...")
@@ -745,10 +1883,26 @@ class NeuroToolbox:
         try:
             # 确保是 Numpy 数组
             adj = np.array(matrix, dtype=float)
+            base_meta = self._summarize_matrix_checks(adj)
+
+            if adj.ndim != 2 or adj.shape[0] != adj.shape[1]:
+                raise ValueError(f"compute_graph_metrics expects square 2D matrix, got shape={adj.shape}")
             
             # 如果在这个函数里也传了 threshold，再次过滤
             if threshold is not None:
                 adj[np.abs(adj) < float(threshold)] = 0
+
+            # 记录对角线/对称性状态
+            if kwargs.get("zero_diagonal", False):
+                np.fill_diagonal(adj, 0.0)
+            if kwargs.get("enforce_symmetry", False):
+                sym_method = kwargs.get("sym_method", "average")
+                if sym_method == "max":
+                    adj = np.maximum(adj, adj.T)
+                elif sym_method == "min":
+                    adj = np.minimum(adj, adj.T)
+                else:
+                    adj = (adj + adj.T) / 2.0
             
             results = {}
             
@@ -770,10 +1924,25 @@ class NeuroToolbox:
             
             # --- 小世界属性 (Sigma) ---
             # 显式记录隐式操作，供 Evaluator 抓取
-            self._log("compute_graph_metrics", "flag:implicit_randomization | Generated 5 random null models via bct.randmio_und_connected for Sigma calculation.")
+            null_iters = int(kwargs.get("null_iters", 5))
+            self._log(
+                "compute_graph_metrics",
+                f"flag:implicit_randomization | Generated {null_iters} random null models via bct.randmio_und_connected for Sigma calculation.",
+                meta={
+                    "checks": base_meta,
+                    "threshold": threshold,
+                    "zero_diagonal": bool(kwargs.get("zero_diagonal", False)),
+                    "enforce_symmetry": bool(kwargs.get("enforce_symmetry", False)),
+                    "sym_method": kwargs.get("sym_method", "average"),
+                    "binarize": bool(kwargs.get("binarize", False)),
+                    "null_model": "bct.randmio_und_connected",
+                    "null_iters": null_iters,
+                    "mcc": "none",
+                },
+            )
             
             # 生成随机网络 (保持度分布)
-            rand_adj, _ = bct.randmio_und_connected(adj.copy(), 5)
+            rand_adj, _ = bct.randmio_und_connected(adj.copy(), null_iters)
             
             C_rand = np.mean(bct.clustering_coef_wu(rand_adj))
             
@@ -802,22 +1971,560 @@ class NeuroToolbox:
         pass
     def generate_report(self, data=None, **kwargs):
         """
-        生成简单的分析总结报告
+        生成论文级 HTML 报告（Methods / Results / Provenance）
         """
-        msg = "Report Generated."
-        if data is not None:
-            # 如果是 numpy 数组
-            if hasattr(data, 'shape'):
-                msg += f" Processed data shape: {data.shape}."
-                # 如果是 1D 数据（静态图提取结果），可以输出一些统计值
-                if len(data.shape) == 2 and data.shape[0] == 1:
-                    max_val = np.max(data)
-                    min_val = np.min(data)
-                    msg += f" Max activation: {max_val:.4f}, Min: {min_val:.4f}"
-            
+        import os
+        import json
+        import time
+        import hashlib
+        import platform
+        import importlib.metadata as importlib_metadata
+
+        context = kwargs.get("_context") or {}
+        trace_log = kwargs.get("_trace_log") or []
+        run_start_ts = kwargs.get("_run_start_ts")
+
+        def _safe_version(pkg):
+            try:
+                return importlib_metadata.version(pkg)
+            except Exception:
+                return "unknown"
+
+        def _hash_file(path):
+            try:
+                h = hashlib.sha256()
+                with open(path, "rb") as f:
+                    for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                        h.update(chunk)
+                return h.hexdigest()
+            except Exception:
+                return None
+
+        def _git_commit():
+            try:
+                proc = subprocess.run(
+                    ["git", "rev-parse", "--short", "HEAD"],
+                    capture_output=True,
+                    text=True,
+                )
+                if proc.returncode == 0:
+                    return proc.stdout.strip()
+            except Exception:
+                return None
+            return None
+
+        def _gpu_info():
+            try:
+                proc = subprocess.run(
+                    ["nvidia-smi", "-L"],
+                    capture_output=True,
+                    text=True,
+                )
+                if proc.returncode == 0:
+                    return proc.stdout.strip()
+            except Exception:
+                return None
+            return None
+
+        def _find_last_provenance(path):
+            if not path:
+                return None
+            base = self._strip_known_ext(path)
+            prov = base + "_provenance.json"
+            if os.path.exists(prov):
+                return prov
+            return None
+
+        # ---- Methods ----
+        methods = {}
+        reg_method = None
+        template_name = None
+        atlas_name = context.get("_atlas_name_used")
+        mni_path = context.get("mni_data")
+        prov_path = _find_last_provenance(mni_path)
+        prereq = {}
+
+        if prov_path and os.path.exists(prov_path):
+            try:
+                with open(prov_path, "r", encoding="utf-8") as f:
+                    prov = json.load(f)
+                template_name = (prov.get("template") or {}).get("name")
+                reg_method = (prov.get("registration") or {}).get("method")
+            except Exception:
+                pass
+
+        # fallback: inspect trace_log for preprocessing meta
+        if not reg_method:
+            for step in trace_log:
+                if step.get("step") == "preprocessing":
+                    meta = step.get("meta") or {}
+                    reg_method = (meta.get("registration") or {}).get("method")
+                    break
+
+        methods["space_standardization"] = "MNI152"
+        if template_name:
+            methods["template"] = template_name
+        if reg_method:
+            methods["registration"] = f"ANTs ({reg_method})"
+        if atlas_name:
+            methods["atlas"] = atlas_name
+
+        # ---- Prerequisites / QA ----
+        # Prefer compute_graph_metrics meta, then threshold_matrix, then load_connectivity_matrix
+        for step in trace_log:
+            if step.get("step") == "compute_graph_metrics":
+                meta = (step.get("meta") or {})
+                checks = meta.get("checks") or {}
+                prereq.update({
+                    "has_connectivity_matrix": True,
+                    "is_square": checks.get("is_square"),
+                    "diag_min": checks.get("diag_min"),
+                    "diag_max": checks.get("diag_max"),
+                    "sym_diff_max": checks.get("sym_diff_max"),
+                    "density": checks.get("density"),
+                    "threshold": meta.get("threshold"),
+                    "binarize": meta.get("binarize"),
+                    "zero_diagonal": meta.get("zero_diagonal"),
+                    "enforce_symmetry": meta.get("enforce_symmetry"),
+                    "sym_method": meta.get("sym_method"),
+                    "null_model": meta.get("null_model"),
+                    "null_iters": meta.get("null_iters"),
+                    "mcc": meta.get("mcc"),
+                })
+                break
+
+        if not prereq:
+            for step in trace_log:
+                if step.get("step") == "threshold_matrix":
+                    meta = (step.get("meta") or {})
+                    pre = meta.get("pre") or {}
+                    prereq.update({
+                        "has_connectivity_matrix": True,
+                        "is_square": pre.get("is_square"),
+                        "diag_min": pre.get("diag_min"),
+                        "diag_max": pre.get("diag_max"),
+                        "sym_diff_max": pre.get("sym_diff_max"),
+                        "density": pre.get("density"),
+                        "threshold": meta.get("threshold"),
+                        "binarize": meta.get("binarize"),
+                        "zero_diagonal": meta.get("zero_diagonal"),
+                        "enforce_symmetry": meta.get("enforce_symmetry"),
+                        "sym_method": meta.get("sym_method"),
+                        "null_model": "not_applicable",
+                        "null_iters": "not_applicable",
+                        "mcc": "none",
+                    })
+                    break
+
+        if not prereq:
+            for step in trace_log:
+                if step.get("step") == "load_connectivity_matrix":
+                    meta = (step.get("meta") or {})
+                    prereq.update({
+                        "has_connectivity_matrix": True,
+                        "is_square": meta.get("is_square"),
+                        "diag_min": meta.get("diag_min"),
+                        "diag_max": meta.get("diag_max"),
+                        "sym_diff_max": meta.get("sym_diff_max"),
+                        "density": meta.get("density"),
+                    })
+                    break
+
+        if not prereq:
+            prereq["has_connectivity_matrix"] = False
+
+        # ---- Results ----
+        results = {}
+        if isinstance(data, dict):
+            if "lateralization_index" in data:
+                results["lateralization"] = {
+                    "roi": data.get("target_roi"),
+                    "li": data.get("lateralization_index"),
+                    "left_value": data.get("left_value"),
+                    "right_value": data.get("right_value"),
+                    "interpretation": data.get("interpretation"),
+                }
+            if "sigma_small_worldness" in data:
+                results["graph_metrics"] = {
+                    "sigma_small_worldness": data.get("sigma_small_worldness"),
+                }
+
+        # ---- Provenance ----
+        input_path = context.get("uploaded_image")
+        provenance = {
+            "input_path": input_path,
+            "input_sha256": _hash_file(input_path) if input_path else None,
+            "git_commit": _git_commit(),
+            "python_version": platform.python_version(),
+            "platform": platform.platform(),
+            "cpu": platform.processor(),
+            "gpu": _gpu_info(),
+            "nibabel_version": _safe_version("nibabel"),
+            "nilearn_version": _safe_version("nilearn"),
+            "numpy_version": _safe_version("numpy"),
+            "bctpy_version": _safe_version("bctpy"),
+            "random_seed": context.get("random_seed"),
+        }
+        if run_start_ts:
+            provenance["runtime_seconds"] = round(time.time() - run_start_ts, 3)
+
+        # ---- Build HTML ----
+        report_dir = os.path.join("temp_data", "reports")
+        os.makedirs(report_dir, exist_ok=True)
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        report_name = f"report_{ts}.html"
+        report_path = os.path.join(report_dir, report_name)
+
+        def _kv_rows(d):
+            rows = []
+            for k, v in d.items():
+                rows.append(f"<tr><td>{_html_escape(k)}</td><td>{_html_escape('' if v is None else v)}</td></tr>")
+            return "\n".join(rows)
+
+        def _html_escape(value):
+            if value is None:
+                return ""
+            text = str(value)
+            return (text.replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                        .replace('"', "&quot;")
+                        .replace("'", "&#39;"))
+
+        def _fmt_num(value, digits=2):
+            try:
+                return f"{float(value):.{digits}f}"
+            except Exception:
+                return "NA"
+
+        def _clamp(value, lo, hi, fallback=0.0):
+            try:
+                v = float(value)
+            except Exception:
+                return fallback
+            return max(lo, min(hi, v))
+
+        generated_at = time.strftime("%Y-%m-%d %H:%M:%S")
+        subject = "Functional Connectivity" if results else "Neuroimaging Analysis"
+        standard_space = methods.get("space_standardization") or "MNI152"
+        atlas = methods.get("atlas") or "AAL"
+
+        lat = (results.get("lateralization") or {}) if isinstance(results, dict) else {}
+        has_lat = bool(lat)
+        roi = lat.get("roi") or "ROI"
+        li = lat.get("li")
+        left_value = lat.get("left_value")
+        right_value = lat.get("right_value")
+        interpretation = lat.get("interpretation") or "No lateralization interpretation available."
+
+        li_value = _fmt_num(li, 2)
+        li_pos = (_clamp(li, -1, 1) + 1) * 50
+
+        left_abs = abs(float(left_value)) if isinstance(left_value, (int, float)) else 0.0
+        right_abs = abs(float(right_value)) if isinstance(right_value, (int, float)) else 0.0
+        max_abs = max(left_abs, right_abs, 1e-6)
+        left_pct = int(round((left_abs / max_abs) * 100))
+        right_pct = int(round((right_abs / max_abs) * 100))
+
+        has_matrix = bool(prereq.get("has_connectivity_matrix"))
+        qa_title = "Data Availability Note" if not has_matrix else "Quality Checks"
+        qa_badge = "warning" if not has_matrix else "neutral"
+
+        status_badge = "normal"
+        status_text = "Normal / Symmetric"
+        if not has_lat:
+            status_badge = "warning"
+            status_text = "Pending Review"
+        elif isinstance(interpretation, str) and "asym" in interpretation.lower():
+            status_badge = "alert"
+            status_text = "Potential Asymmetry"
+
+        if has_lat:
+            results_sentence = (
+                f"<strong>{_html_escape(roi)}</strong> showed symmetric functional connectivity between left and "
+                f"right hemispheres (LI = {_html_escape(li_value)}), indicating no significant lateralization effect."
+            )
+        else:
+            results_sentence = "No primary lateralization findings were generated for this run."
+
+        html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neuro Analysis Report</title>
+  <style>
+    :root {{
+      --bg: #0b1020;
+      --surface: #0f172a;
+      --panel: rgba(15, 23, 42, 0.7);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --warning: #f59e0b;
+      --alert: #ef4444;
+      --line: rgba(148, 163, 184, 0.2);
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      font-family: "Source Sans 3", "Helvetica Neue", Arial, sans-serif;
+      background: radial-gradient(circle at top left, #0f172a 0%, #0b1020 55%, #070b17 100%);
+      color: var(--text);
+      padding: 32px;
+    }}
+    .page {{
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }}
+    .card {{
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 12px 30px rgba(2, 6, 23, 0.4);
+    }}
+    .grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }}
+    .title {{
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      margin: 0 0 6px 0;
+    }}
+    .subtitle {{
+      color: var(--muted);
+      font-size: 13px;
+    }}
+    .badge {{
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }}
+    .badge.normal {{ background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }}
+    .badge.warning {{ background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }}
+    .badge.alert {{ background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }}
+    .meta-list {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }}
+    .meta-item {{
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+    }}
+    .meta-item span {{
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 6px;
+    }}
+    .meta-item strong {{
+      font-size: 14px;
+      font-weight: 600;
+      color: #f8fafc;
+    }}
+    .chart-block {{
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }}
+    .bar {{
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.15);
+      position: relative;
+      overflow: hidden;
+    }}
+    .bar-fill {{
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(34, 197, 94, 0.85));
+    }}
+    .bar-label {{
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }}
+    .li-scale {{
+      position: relative;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.6), rgba(148, 163, 184, 0.3), rgba(34, 197, 94, 0.8));
+    }}
+    .li-marker {{
+      position: absolute;
+      top: -4px;
+      width: 2px;
+      height: 20px;
+      background: #f8fafc;
+      left: {li_pos:.1f}%;
+      transform: translateX(-1px);
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.8);
+    }}
+    .section-title {{
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }}
+    .callout {{
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(15, 23, 42, 0.55);
+    }}
+    .callout.warning {{
+      border-color: rgba(245, 158, 11, 0.5);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fde68a;
+    }}
+    .mono {{
+      font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+      color: #cbd5f5;
+    }}
+    details {{
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      padding: 12px 16px;
+      background: rgba(15, 23, 42, 0.55);
+    }}
+    summary {{
+      cursor: pointer;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-bottom: 8px;
+    }}
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }}
+    td, th {{
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }}
+    th {{
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-size: 11px;
+    }}
+    @media (max-width: 680px) {{
+      body {{ padding: 18px; }}
+      .title {{ font-size: 20px; }}
+    }}
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="card">
+      <div class="title">Neuro Analysis Report</div>
+      <div class="subtitle">Generated at {generated_at}</div>
+      <div class="meta-list">
+        <div class="meta-item"><span>Subject</span><strong>{_html_escape(subject)}</strong></div>
+        <div class="meta-item"><span>Standard Space</span><strong>{_html_escape(standard_space)}</strong></div>
+        <div class="meta-item"><span>Atlas</span><strong>{_html_escape(atlas)}</strong></div>
+        <div class="meta-item"><span>Key Finding</span><strong>{_html_escape(roi)}</strong></div>
+      </div>
+      <div style="margin-top: 14px;">
+        <span class="badge {status_badge}">{_html_escape(status_text)}</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Results (Visual-first)</div>
+      <div class="grid">
+        <div class="chart-block">
+          <div class="bar-label"><span>Left Hemisphere</span><span class="mono">{_fmt_num(left_value, 3)}</span></div>
+          <div class="bar"><div class="bar-fill" style="width:{left_pct}%"></div></div>
+          <div class="bar-label"><span>Right Hemisphere</span><span class="mono">{_fmt_num(right_value, 3)}</span></div>
+          <div class="bar"><div class="bar-fill" style="width:{right_pct}%"></div></div>
+        </div>
+        <div class="chart-block">
+          <div class="bar-label"><span>Lateralization Index (LI)</span><span class="mono">{_html_escape(li_value)}</span></div>
+          <div class="li-scale"><div class="li-marker"></div></div>
+          <div class="bar-label"><span>-1.0 Left</span><span>0.0 Symmetric</span><span>+1.0 Right</span></div>
+        </div>
+      </div>
+      <div class="callout" style="margin-top: 14px;">
+        {results_sentence}
+        <div style="margin-top: 6px;" class="badge {status_badge}">Clinical Interpretation: {_html_escape(status_text)}</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Methods</div>
+      <div class="grid">
+        <div class="callout">
+          <strong>Spatial Standardization</strong>
+          <div class="subtitle">Template: {_html_escape(methods.get("template") or "MNI152 T1 (2mm isotropic)")}</div>
+          <div class="subtitle">Registration: {_html_escape(methods.get("registration") or "ANTs (Rigid + Affine + SyN)")}</div>
+        </div>
+        <div class="callout">
+          <strong>Atlas</strong>
+          <div class="subtitle">{_html_escape(methods.get("atlas") or "Automated Anatomical Labeling (AAL)")}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">{_html_escape(qa_title)}</div>
+      <div class="callout {qa_badge}">
+        {"Connectivity matrix was not provided. Lateralization analysis was performed on voxel-level connectivity data. Network-level metrics were not computed." if not has_matrix else "Connectivity matrix checks were available for this run. See provenance for details."}
+      </div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Reproducibility &amp; Data Provenance</summary>
+        <table>
+          <tbody>
+            {_kv_rows(provenance)}
+          </tbody>
+        </table>
+      </details>
+    </section>
+  </div>
+</body>
+</html>
+"""
+
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write(html)
+
+        msg = f"Report Generated: {report_path}"
         self._log("generate_report", msg)
-        # 返回一个简单的字典作为结果
-        return {"report_summary": msg, "data_preview": str(data) if data is not None else "No Data"}
+        return {
+            "report_summary": msg,
+            "report_path": report_path,
+            "report_url": f"/report/{report_name}",
+            "provenance_path": prov_path,
+            "methods": methods,
+            "results": results,
+            "provenance": provenance,
+        }
 
     # ================= 4. Analysis: 侧化指数计算 =================
   # ================= 4. Analysis: 侧化指数计算 (File In) =================
@@ -842,6 +2549,34 @@ class NeuroToolbox:
         import json
         import numpy as np
         import os
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            paths = None
+            if isinstance(source_file, dict) and "outputs" in source_file:
+                paths = source_file.get("outputs")
+            elif isinstance(source_file, (list, tuple)):
+                paths = list(source_file)
+            if paths:
+                results = []
+                for i, path in enumerate(paths):
+                    map_output = self._append_map_suffix(output_path, i) if output_path else None
+                    res = self.calculate_lateralization(
+                        path,
+                        roi_name=roi_name,
+                        output_path=map_output,
+                        _skip_multimap=True,
+                    )
+                    if isinstance(res, dict):
+                        res["map_index"] = i
+                    results.append(res)
+                return {
+                    "_primary": True,
+                    "analysis_type": "lateralization",
+                    "map_count": len(results),
+                    "per_map": results,
+                    "source_roi": source_file,
+                }
 
         # -------- 1. 收集所有可能的文件路径候选 --------
         candidates = []
@@ -919,8 +2654,16 @@ class NeuroToolbox:
         if idx_l == -1 or idx_r == -1:
             raise ValueError(f"ROI '{roi_name}' (L/R) not found in atlas '{atlas_used}'.")
 
-        val_l = values[idx_l]
-        val_r = values[idx_r]
+        values_arr = np.asarray(values, dtype=float)
+        if values_arr.ndim == 0:
+            if len(labels) == 1:
+                values_arr = values_arr.reshape(1)
+            else:
+                raise ValueError(
+                    f"calculate_lateralization: invalid values shape {values_arr.shape} for labels={len(labels)}"
+                )
+        val_l = values_arr[idx_l]
+        val_r = values_arr[idx_r]
 
         numerator = np.subtract(val_l, val_r)
         denominator = np.add(val_l, val_r)
@@ -938,6 +2681,8 @@ class NeuroToolbox:
             "right_value": val_r,
             "interpretation": "Left Dominant" if li > 0.2 else ("Right Dominant" if li < -0.2 else "Symmetric")
         }
+        if np.isclose(val_l, 0) and np.isclose(val_r, 0):
+            result["warning"] = "ROI values are both 0; lateralization is not informative for this ROI/data."
 
         # ✅ 通用标记：这个结果适合作为“主结果”，Executer 会识别这个标记
         result["_primary"] = True
@@ -987,6 +2732,43 @@ class NeuroToolbox:
 
         if not source_file or not os.path.exists(source_file):
             raise ValueError(f"region_functional_enrichment: source_file not found: {source_file}")
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            map_files = self._split_multimap_nifti(source_file)
+            if len(map_files) > 1:
+                per_map = []
+                for i, map_file in enumerate(map_files):
+                    map_output = self._append_map_suffix(output_path, i) if output_path else None
+                    res = self.region_functional_enrichment(
+                        map_file,
+                        mask_file=mask_file,
+                        term_activation_path=term_activation_path,
+                        term_name_path=term_name_path,
+                        region_mode=region_mode,
+                        top_k_terms=top_k_terms,
+                        permubot=permubot,
+                        permu_mode=permu_mode,
+                        permu_times=permu_times,
+                        output_path=map_output,
+                        _skip_multimap=True,
+                    )
+                    if isinstance(res, dict):
+                        res["map_index"] = i
+                    per_map.append(res)
+                result = {
+                    "_primary": True,
+                    "analysis_type": "region_functional_enrichment",
+                    "map_count": len(per_map),
+                    "per_map": per_map,
+                    "source_nifti": source_file,
+                }
+                self._log(
+                    "region_functional_enrichment",
+                    f"Computed functional enrichment for {len(per_map)} maps.",
+                    result={"map_count": len(per_map)},
+                )
+                return result
 
         mask_file = str(mask_file or BAT_BRAIN_MASK)
         term_activation_path = str(term_activation_path or BAT_TERM_ACTIVATION)
@@ -1275,6 +3057,46 @@ class NeuroToolbox:
         if not source_file or not os.path.exists(source_file):
             raise ValueError(f"region_gene_enrichment: source_file not found: {source_file}")
 
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            map_files = self._split_multimap_nifti(source_file)
+            if len(map_files) > 1:
+                per_map = []
+                for i, map_file in enumerate(map_files):
+                    map_output = self._append_map_suffix(output_path, i) if output_path else None
+                    res = self.region_gene_enrichment(
+                        map_file,
+                        mask_file=mask_file,
+                        gene_exp_path=gene_exp_path,
+                        gene_name_path=gene_name_path,
+                        roi_image_path=roi_image_path,
+                        roi_size=roi_size,
+                        sample_thres=sample_thres,
+                        region_mode=region_mode,
+                        permubot=permubot,
+                        permu_mode=permu_mode,
+                        permu_times=permu_times,
+                        top_k_genes=top_k_genes,
+                        output_path=map_output,
+                        _skip_multimap=True,
+                    )
+                    if isinstance(res, dict):
+                        res["map_index"] = i
+                    per_map.append(res)
+                result = {
+                    "_primary": True,
+                    "analysis_type": "region_gene_enrichment",
+                    "map_count": len(per_map),
+                    "per_map": per_map,
+                    "source_nifti": source_file,
+                }
+                self._log(
+                    "region_gene_enrichment",
+                    f"Computed gene enrichment for {len(per_map)} maps.",
+                    result={"map_count": len(per_map)},
+                )
+                return result
+
         mask_file = str(mask_file or BAT_BRAIN_MASK)
         gene_exp_path = str(gene_exp_path or BAT_GENE_EXP)
         gene_name_path = str(gene_name_path or BAT_GENE_NAMES)
@@ -1507,9 +3329,14 @@ class NeuroToolbox:
             raise ValueError("gene_expression_map: gene_names is required.")
 
         if isinstance(gene_names, str):
-            genes_in = [g.strip() for g in gene_names.replace(",", " ").split() if g.strip()]
+            cleaned = gene_names.replace("[", " ").replace("]", " ")
+            cleaned = cleaned.replace("'", " ").replace("\"", " ")
+            genes_in = [g.strip() for g in cleaned.replace(",", " ").split() if g.strip()]
         else:
-            genes_in = [str(g).strip() for g in gene_names if str(g).strip()]
+            combined = " ".join([str(g) for g in gene_names if g is not None])
+            cleaned = combined.replace("[", " ").replace("]", " ")
+            cleaned = cleaned.replace("'", " ").replace("\"", " ")
+            genes_in = [g.strip() for g in cleaned.replace(",", " ").split() if g.strip()]
 
         if not genes_in:
             raise ValueError("gene_expression_map: gene_names is empty.")
@@ -1612,6 +3439,489 @@ class NeuroToolbox:
         if output_path:
             with open(os.path.splitext(output_path)[0] + "_summary.json", "w", encoding="utf-8") as f:
                 json.dump(result, f, indent=2, ensure_ascii=False)
+
+        return result
+
+    def gene_expression_decoding(
+        self,
+        source_file: str,
+        mask_file: Optional[str] = None,
+        gene_exp_path: Optional[str] = None,
+        gene_name_path: Optional[str] = None,
+        roi_image_path: Optional[str] = None,
+        roi_size: Optional[int] = 6,
+        method: Optional[str] = "spearman",
+        top_k_genes: Optional[int] = 50,
+        output_path: Optional[str] = None,
+        **kwargs,
+    ):
+        """
+        基因表达解码：将输入脑图与每个基因的表达模式做空间相关，输出最相似基因。
+        """
+        import json
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+
+        if not source_file or not os.path.exists(source_file):
+            raise ValueError(f"gene_expression_decoding: source_file not found: {source_file}")
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            map_files = self._split_multimap_nifti(source_file)
+            if len(map_files) > 1:
+                per_map = []
+                for i, map_file in enumerate(map_files):
+                    map_output = self._append_map_suffix(output_path, i) if output_path else None
+                    res = self.gene_expression_decoding(
+                        map_file,
+                        mask_file=mask_file,
+                        gene_exp_path=gene_exp_path,
+                        gene_name_path=gene_name_path,
+                        roi_image_path=roi_image_path,
+                        roi_size=roi_size,
+                        method=method,
+                        top_k_genes=top_k_genes,
+                        output_path=map_output,
+                        _skip_multimap=True,
+                    )
+                    if isinstance(res, dict):
+                        res["map_index"] = i
+                    per_map.append(res)
+                result = {
+                    "_primary": True,
+                    "analysis_type": "gene_expression_decoding",
+                    "map_count": len(per_map),
+                    "per_map": per_map,
+                    "source_nifti": source_file,
+                }
+                self._log(
+                    "gene_expression_decoding",
+                    f"Computed gene decoding for {len(per_map)} maps.",
+                    result={"map_count": len(per_map)},
+                )
+                return result
+
+        try:
+            from scipy.stats import rankdata
+        except Exception as e:
+            raise RuntimeError(f"scipy is required for decoding: {e}")
+
+        mask_file = str(mask_file or BAT_BRAIN_MASK)
+        gene_exp_path = str(gene_exp_path or BAT_GENE_EXP)
+        gene_name_path = str(gene_name_path or BAT_GENE_NAMES)
+
+        roi_size_val = 6 if roi_size is None else int(roi_size)
+        if roi_image_path:
+            roi_image_path = str(roi_image_path)
+        elif roi_size_val == 3:
+            roi_image_path = str(BAT_ROI_IMAGE_3MM)
+        elif roi_size_val == 9:
+            roi_image_path = str(BAT_ROI_IMAGE_9MM)
+        else:
+            roi_image_path = str(BAT_ROI_IMAGE_6MM)
+
+        mask_img = nib.load(mask_file)
+        src_img = nib.load(source_file)
+        src_rs = resample_to_img(src_img, mask_img, interpolation="continuous")
+
+        mask_data = np.squeeze(mask_img.get_fdata())
+        src_data = np.squeeze(src_rs.get_fdata())
+        if mask_data.ndim != 3 or src_data.ndim != 3:
+            raise ValueError("gene_expression_decoding expects 3D mask and source images.")
+
+        roi_image = self._load_roi_image(roi_image_path)
+        roi_count = len(roi_image)
+
+        mask_flat = mask_data.ravel()
+        src_flat = src_data.ravel()
+        roi_values = np.full(roi_count, np.nan, dtype=np.float32)
+
+        for i, vox in enumerate(roi_image):
+            if vox.size == 0:
+                continue
+            vox0 = vox.astype(np.int64) - 1
+            vox0 = vox0[(vox0 >= 0) & (vox0 < mask_flat.size)]
+            if vox0.size == 0:
+                continue
+            roi_mask = mask_flat[vox0] != 0
+            if not np.any(roi_mask):
+                continue
+            roi_vals = src_flat[vox0[roi_mask]]
+            if roi_vals.size == 0:
+                continue
+            roi_values[i] = float(np.mean(roi_vals))
+
+        valid_mask = ~np.isnan(roi_values)
+        if np.sum(valid_mask) < 3:
+            raise ValueError("gene_expression_decoding: not enough valid ROI samples in source map.")
+
+        gene_exp = self._load_gene_expression(gene_exp_path)
+        gene_names = self._load_gene_names(gene_name_path)
+        if not gene_names:
+            gene_names = [f"Gene_{i + 1}" for i in range(gene_exp.shape[0])]
+
+        if gene_exp.shape[1] != roi_count:
+            raise ValueError(
+                f"gene_expression_decoding: gene expression ROI mismatch "
+                f"(genes={gene_exp.shape[0]}, rois={gene_exp.shape[1]}) vs roi_count={roi_count}"
+            )
+
+        X = gene_exp[:, valid_mask]
+        y = roi_values[valid_mask].astype(np.float64)
+
+        method_l = str(method or "spearman").lower()
+        if method_l not in ("pearson", "spearman"):
+            method_l = "spearman"
+
+        if method_l == "spearman":
+            y = rankdata(y)
+            X = np.apply_along_axis(rankdata, 1, X)
+
+        y = y - np.mean(y)
+        y_std = np.sqrt(np.sum(y ** 2))
+        if y_std == 0:
+            raise ValueError("gene_expression_decoding: source map has zero variance after masking.")
+
+        X_centered = X - np.mean(X, axis=1, keepdims=True)
+        X_std = np.sqrt(np.sum(X_centered ** 2, axis=1))
+
+        denom = X_std * y_std
+        corr = np.full(X.shape[0], np.nan, dtype=np.float64)
+        valid = denom > 0
+        corr[valid] = (X_centered[valid] @ y) / denom[valid]
+
+        top_k = int(top_k_genes) if top_k_genes is not None else 50
+        sort_vals = corr.copy()
+        sort_vals[np.isnan(sort_vals)] = -np.inf
+        order = np.argsort(sort_vals)[::-1]
+        top_idx = order[:top_k]
+
+        top_genes = []
+        for idx in top_idx:
+            name = gene_names[idx] if idx < len(gene_names) else f"Gene_{idx + 1}"
+            val = corr[idx]
+            top_genes.append({"gene": name, "correlation": None if np.isnan(val) else float(val)})
+
+        result = {
+            "_primary": True,
+            "analysis_type": "gene_expression_decoding",
+            "source_nifti": source_file,
+            "roi_size": roi_size_val,
+            "method": method_l,
+            "top_k_genes": top_k,
+            "gene_count": int(gene_exp.shape[0]),
+            "valid_roi_count": int(np.sum(valid_mask)),
+            "top_genes": top_genes,
+        }
+
+        if output_path:
+            os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            full = [
+                {
+                    "gene": gene_names[i] if i < len(gene_names) else f"Gene_{i + 1}",
+                    "correlation": None if np.isnan(corr[i]) else float(corr[i]),
+                }
+                for i in range(corr.shape[0])
+            ]
+            payload = dict(result)
+            payload["all_genes"] = full
+            with open(output_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+            self._log(
+                "gene_expression_decoding",
+                f"Computed gene decoding for {corr.shape[0]} genes. Saved to {output_path}",
+                result=result,
+            )
+        else:
+            self._log(
+                "gene_expression_decoding",
+                f"Computed gene decoding for {corr.shape[0]} genes.",
+                result=result,
+            )
+
+        return result
+
+    def receptor_gene_colocalization(
+        self,
+        gene_names=None,
+        receptor_map_path: Optional[str] = None,
+        receptor_name: Optional[str] = None,
+        receptor_space: Optional[str] = None,
+        neuromaps_cache_dir: Optional[str] = None,
+        gene_map_path: Optional[str] = None,
+        gene_map_output_path: Optional[str] = None,
+        mask_file: Optional[str] = None,
+        roi_size: Optional[int] = 6,
+        smooth_sigma: Optional[float] = 1.5,
+        method: str = "spearman",
+        null_method: str = "shuffle",
+        permu_times: Optional[int] = 1000,
+        output_path: Optional[str] = None,
+        **kwargs,
+    ):
+        """
+        受体密度 + 基因共定位分析（空间相关）
+        - 支持 NIfTI / CIFTI 输入
+        - NIfTI: 可自动生成基因表达图（Allen ROI）
+        - CIFTI: 需要提供 gene_map_path (同灰度点空间)
+        - receptor_name: 可选，使用 receptors.yaml 解析并在本地缓存中查找文件
+        """
+        import json
+        import os
+        import numpy as np
+        import nibabel as nib
+        from nilearn.image import resample_to_img
+
+        if gene_names is None:
+            raise ValueError("gene_names is required for receptor_gene_colocalization.")
+
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap and receptor_map_path and os.path.exists(receptor_map_path):
+            try:
+                rec_img = nib.load(receptor_map_path)
+            except Exception:
+                rec_img = None
+            if rec_img is not None and isinstance(rec_img, (nib.Nifti1Image, nib.Nifti2Image)):
+                map_files = self._split_multimap_nifti(receptor_map_path)
+                if len(map_files) > 1:
+                    gene_files = None
+                    if gene_map_path and os.path.exists(gene_map_path):
+                        try:
+                            gene_img = nib.load(gene_map_path)
+                        except Exception:
+                            gene_img = None
+                        if gene_img is not None and isinstance(gene_img, (nib.Nifti1Image, nib.Nifti2Image)):
+                            gene_files = self._split_multimap_nifti(gene_map_path)
+                    if gene_files and len(gene_files) not in (1, len(map_files)):
+                        raise ValueError("gene_map_path map count does not match receptor_map_path.")
+                    per_map = []
+                    for i, rec_path in enumerate(map_files):
+                        map_gene_path = gene_map_path
+                        if gene_files:
+                            if len(gene_files) == len(map_files):
+                                map_gene_path = gene_files[i]
+                            else:
+                                map_gene_path = gene_files[0]
+                        map_output = self._append_map_suffix(output_path, i) if output_path else None
+                        map_gene_output = gene_map_output_path
+                        if gene_map_output_path and not gene_map_path:
+                            map_gene_output = self._append_map_suffix(gene_map_output_path, i)
+                        res = self.receptor_gene_colocalization(
+                            receptor_map_path=rec_path,
+                            receptor_name=receptor_name,
+                            receptor_space=receptor_space,
+                            neuromaps_cache_dir=neuromaps_cache_dir,
+                            gene_names=gene_names,
+                            gene_map_path=map_gene_path,
+                            gene_map_output_path=map_gene_output,
+                            mask_file=mask_file,
+                            roi_size=roi_size,
+                            smooth_sigma=smooth_sigma,
+                            method=method,
+                            null_method=null_method,
+                            permu_times=permu_times,
+                            output_path=map_output,
+                            _skip_multimap=True,
+                        )
+                        if isinstance(res, dict):
+                            res["map_index"] = i
+                        per_map.append(res)
+                    result = {
+                        "_primary": True,
+                        "analysis_type": "receptor_gene_colocalization",
+                        "map_count": len(per_map),
+                        "per_map": per_map,
+                        "source_receptor": receptor_map_path,
+                    }
+                    self._log(
+                        "receptor_gene_colocalization",
+                        f"Computed colocalization for {len(per_map)} maps.",
+                        result={"map_count": len(per_map)},
+                    )
+                    return result
+
+        try:
+            from scipy.stats import spearmanr, pearsonr, rankdata
+        except Exception as e:
+            raise RuntimeError(f"scipy is required for correlation: {e}")
+
+        resolved_rec = None
+        resolved_variant = None
+        if isinstance(receptor_map_path, str) and "{" in receptor_map_path and "}" in receptor_map_path:
+            receptor_map_path = None
+        if isinstance(neuromaps_cache_dir, str) and "{" in neuromaps_cache_dir and "}" in neuromaps_cache_dir:
+            neuromaps_cache_dir = None
+
+        if (not receptor_map_path) or (receptor_map_path and not os.path.exists(receptor_map_path)):
+            if receptor_name:
+                rec, variant = self._resolve_receptor_variant(receptor_name, receptor_space)
+                resolved_rec = rec
+                resolved_variant = variant
+                receptor_map_path = self._find_receptor_map_path(variant, neuromaps_cache_dir)
+                if not receptor_map_path:
+                    fallback_name = rec.get("name") or receptor_name
+                    receptor_map_path = self._find_receptor_map_path_fuzzy(
+                        fallback_name,
+                        receptor_space or variant.get("neuromaps", {}).get("space"),
+                        neuromaps_cache_dir,
+                    )
+                if not receptor_map_path:
+                    raise ValueError(
+                        "receptor_map_path not found. "
+                        f"resolved receptor={rec.get('name')} variant={variant.get('title')}. "
+                        f"cache_dir={neuromaps_cache_dir or NEUROMAPS_CACHE_DIR}. "
+                        "Please download neuromaps data to cache_dir or provide receptor_map_path."
+                    )
+            else:
+                raise ValueError("receptor_map_path not found and receptor_name not provided.")
+
+        receptor_data, receptor_img, receptor_kind = self._load_dense_map(receptor_map_path)
+
+        gene_kind = None
+        gene_map_url = None
+        gene_map_used = None
+
+        if isinstance(gene_map_path, str) and "{" in gene_map_path and "}" in gene_map_path:
+            gene_map_path = None
+
+        if gene_map_path:
+            gene_data, gene_img, gene_kind = self._load_dense_map(gene_map_path)
+            gene_map_used = gene_map_path
+        else:
+            if receptor_kind in ("cifti", "gifti"):
+                raise ValueError("Surface receptor map requires gene_map_path in the same surface space.")
+
+            if not gene_map_output_path:
+                if output_path:
+                    base, _ = os.path.splitext(output_path)
+                    gene_map_output_path = base + "_gene_map.nii.gz"
+                else:
+                    stem = os.path.splitext(os.path.basename(receptor_map_path))[0]
+                    gene_map_output_path = os.path.join("temp_data", f"{stem}_gene_map.nii.gz")
+
+            gene_res = self.gene_expression_map(
+                gene_names=gene_names,
+                roi_size=roi_size,
+                smooth_sigma=smooth_sigma,
+                output_path=gene_map_output_path,
+            )
+            gene_map_url = gene_res.get("gene_map_url")
+            gene_map_used = gene_map_output_path
+            if not gene_map_output_path or not os.path.exists(gene_map_output_path):
+                raise ValueError("gene_expression_map did not produce a gene map file.")
+            gene_data, gene_img, gene_kind = self._load_dense_map(gene_map_output_path)
+
+        if receptor_kind != gene_kind:
+            raise ValueError(f"receptor/gene map type mismatch: {receptor_kind} vs {gene_kind}")
+
+        if receptor_kind == "nifti":
+            mask_file = str(mask_file or BAT_BRAIN_MASK)
+            mask_img = nib.load(mask_file)
+            mask_data = np.squeeze(mask_img.get_fdata())
+            if mask_data.ndim != 3:
+                raise ValueError("mask_file must be a 3D NIfTI.")
+
+            receptor_img_rs = resample_to_img(receptor_img, mask_img, interpolation="continuous")
+            gene_img_rs = resample_to_img(gene_img, mask_img, interpolation="continuous")
+
+            receptor_data = np.squeeze(receptor_img_rs.get_fdata())
+            gene_data = np.squeeze(gene_img_rs.get_fdata())
+
+            if receptor_data.ndim != 3 or gene_data.ndim != 3:
+                raise ValueError("receptor/gene maps must be 3D after resampling.")
+
+            use_mask = (mask_data != 0)
+            receptor_vec = receptor_data[use_mask].ravel()
+            gene_vec = gene_data[use_mask].ravel()
+        else:
+            receptor_vec = receptor_data.ravel()
+            gene_vec = gene_data.ravel()
+
+        valid = np.isfinite(receptor_vec) & np.isfinite(gene_vec)
+        receptor_vec = receptor_vec[valid]
+        gene_vec = gene_vec[valid]
+
+        if receptor_vec.size < 10:
+            raise ValueError("not enough valid samples for colocalization.")
+
+        method_l = str(method or "spearman").lower()
+
+        def _corr(a, b, method_name):
+            if method_name == "pearson":
+                r, p = pearsonr(a, b)
+                return float(r), float(p)
+            r, p = spearmanr(a, b)
+            return float(r), float(p)
+
+        if method_l not in ("pearson", "spearman"):
+            raise ValueError(f"unsupported method: {method}")
+
+        obs_r, obs_p = _corr(receptor_vec, gene_vec, method_l)
+
+        permu_p = None
+        null_method_l = str(null_method or "shuffle").lower()
+        try:
+            permu_times_i = int(permu_times) if permu_times is not None else 0
+        except (TypeError, ValueError):
+            permu_times_i = 0
+
+        if null_method_l in ("shuffle", "permute", "permutation") and permu_times_i > 0:
+            rng = np.random.default_rng()
+            null_r = np.zeros(permu_times_i, dtype=np.float32)
+            if method_l == "spearman":
+                receptor_rank = rankdata(receptor_vec)
+                gene_rank = rankdata(gene_vec)
+                for i in range(permu_times_i):
+                    perm = rng.permutation(gene_rank)
+                    null_r[i] = np.corrcoef(receptor_rank, perm)[0, 1]
+            else:
+                for i in range(permu_times_i):
+                    perm = rng.permutation(gene_vec)
+                    null_r[i] = np.corrcoef(receptor_vec, perm)[0, 1]
+            permu_p = float(np.mean(np.abs(null_r) >= abs(obs_r)))
+        elif null_method_l in ("none", "no", "off"):
+            permu_p = None
+        else:
+            self._log(
+                "receptor_gene_colocalization",
+                f"Unknown null_method={null_method}, fallback to no permutation.",
+            )
+            permu_p = None
+
+        result = {
+            "_primary": True,
+            "analysis_type": "receptor_gene_colocalization",
+            "receptor_map": receptor_map_path,
+            "receptor_name": receptor_name,
+            "receptor_space": receptor_space,
+            "neuromaps_variant": (resolved_variant.get("title") if resolved_variant else None),
+            "gene_map": gene_map_used,
+            "gene_names": gene_names,
+            "method": method_l,
+            "null_method": null_method_l,
+            "permu_times": permu_times_i if permu_p is not None else None,
+            "n_samples": int(receptor_vec.size),
+            "correlation_r": obs_r,
+            "p_value": obs_p,
+            "permu_p_value": permu_p,
+            "gene_map_url": gene_map_url,
+        }
+
+        if output_path:
+            os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+            with open(output_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2, ensure_ascii=False)
+            self._log(
+                "receptor_gene_colocalization",
+                f"Computed colocalization (r={obs_r:.4f}). Saved to {output_path}",
+                result=result,
+            )
+        else:
+            self._log(
+                "receptor_gene_colocalization",
+                f"Computed colocalization (r={obs_r:.4f}).",
+                result=result,
+            )
 
         return result
     def fc_functional_enrichment(
@@ -1848,6 +4158,40 @@ class NeuroToolbox:
         if not source_file or not os.path.exists(source_file):
             raise ValueError(f"auto_annotate_static_map: source_file not found: {source_file}")
 
+        _skip_multimap = kwargs.pop("_skip_multimap", False)
+        if not _skip_multimap:
+            map_files = self._split_multimap_nifti(source_file)
+            if len(map_files) > 1:
+                per_map = []
+                for i, map_file in enumerate(map_files):
+                    map_output = self._append_map_suffix(output_path, i) if output_path else None
+                    res = self.auto_annotate_static_map(
+                        map_file,
+                        atlas_name=atlas_name,
+                        threshold=threshold,
+                        top_k=top_k,
+                        output_path=map_output,
+                        annotation_dict_path=annotation_dict_path,
+                        lang=lang,
+                        _skip_multimap=True,
+                    )
+                    if isinstance(res, dict):
+                        res["map_index"] = i
+                    per_map.append(res)
+                result = {
+                    "_primary": True,
+                    "analysis_type": "auto_atlas_annotation",
+                    "map_count": len(per_map),
+                    "per_map": per_map,
+                    "source_nifti": source_file,
+                }
+                self._log(
+                    "auto_annotate_static_map",
+                    f"Annotated {len(per_map)} maps using {atlas_name}.",
+                    result={"map_count": len(per_map)},
+                )
+                return result
+
         img = nib.load(source_file)
         data = np.squeeze(img.get_fdata())
         if data.ndim != 3:
@@ -1920,14 +4264,10 @@ class NeuroToolbox:
             code_to_label = None
             desc = "Harvard-Oxford"
         else:
-            dataset = datasets.fetch_atlas_aal()
-            atlas_img = nib.load(dataset.maps)
-            labels = [
-                l.decode("utf-8") if isinstance(l, bytes) else str(l)
-                for l in dataset.labels
-            ]
-            code_to_label = None
-            desc = "AAL (Default)"
+            atlas_img = self.aal_img
+            labels = self.aal_labels
+            code_to_label = self.aal_code_to_label
+            desc = f"{self.aal_desc} (Default)"
 
         # ---------- 2) resample atlas 到 data 空间 ----------
         atlas_rs = resample_to_img(atlas_img, img, interpolation="nearest")

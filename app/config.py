@@ -50,3 +50,24 @@ BAT_GENE_NAMES = BAT_DIR / "genenames.mat"
 BAT_ROI_IMAGE_3MM = BAT_DIR / "roi_image_3mm.mat"
 BAT_ROI_IMAGE_6MM = BAT_DIR / "roi_image_6mm.mat"
 BAT_ROI_IMAGE_9MM = BAT_DIR / "roi_image_9mm.mat"
+# Offline AAL fallback map (avoid network download in restricted envs)
+AAL_LOCAL_MAP = Path(
+    os.getenv(
+        "AAL_LOCAL_MAP",
+        str(BAT_DIR / "test_image" / "Reslice_AAL2.nii"),
+    )
+)
+
+# Neuromaps receptor catalog + local cache directory (optional)
+RECEPTORS_YAML = BASE_DIR / "receptors.yaml"
+NEUROMAPS_CACHE_DIR = BASE_DIR / "data" / "neuromaps_flat_cache"
+
+# Connectome Workbench / fsLR32k surfaces (for CIFTI/GIfTI -> NIfTI projection)
+WB_COMMAND = os.getenv("WB_COMMAND", "wb_command")
+FSLR32_SURF_DIR = Path(os.getenv("FSLR32_SURF_DIR", "/home/zbr/fs_LR_32"))
+FSLR32_L_MIDTHICKNESS = FSLR32_SURF_DIR / "fs_LR.32k.L.midthickness.surf.gii"
+FSLR32_R_MIDTHICKNESS = FSLR32_SURF_DIR / "fs_LR.32k.R.midthickness.surf.gii"
+FSLR32_L_WHITE = FSLR32_SURF_DIR / "fs_LR.32k.L.white.surf.gii"
+FSLR32_R_WHITE = FSLR32_SURF_DIR / "fs_LR.32k.R.white.surf.gii"
+FSLR32_L_PIAL = FSLR32_SURF_DIR / "fs_LR.32k.L.pial.surf.gii"
+FSLR32_R_PIAL = FSLR32_SURF_DIR / "fs_LR.32k.R.pial.surf.gii"

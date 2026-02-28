@@ -1,0 +1,847 @@
+schema_version: 1
+source: neuromaps
+generated_from: https://netneurolab.github.io/neuromaps/listofmaps.html
+note: Enumerates all neuromaps annotations tagged with receptors (PET). Use aliases to resolve user input receptor_name. Use
+  default=true variants as a sensible per-space default.
+receptors:
+- name: 5HT1A
+  target: 5-HT1a
+  aliases:
+  - 5-HT1A
+  - 5-hydroxytryptamine 1A
+  - 5HT1A
+  - HTR1A
+  - serotonin 1A
+  genes:
+  - HTR1A
+  variants:
+  - neuromaps:
+      source: beliveau2017
+      desc: cumi101
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: beliveau2017-cumi101-MNI152-1mm
+    full_desc: PET tracer binding (Bmax) to 5-HT1a (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 8
+      age: 28.4 +/- 8.8
+    default: false
+  - neuromaps:
+      source: savli2012
+      desc: way100635
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: savli2012-way100635-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to 5-HT1a (serotonin receptor)
+    metric: BPnd
+    demographics:
+      N: 35
+      age: 26.3 +/- 5.2
+    default: true
+  - neuromaps:
+      source: beliveau2017
+      desc: cumi101
+      space: fsaverage
+      format: surface
+      den: 164k
+    title: beliveau2017-cumi101-fsaverage-164k
+    full_desc: PET tracer binding (Bmax) to 5-HT1a (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 8
+      age: 28.4 +/- 8.8
+    default: true
+- name: 5HT1B
+  target: 5-HT1b
+  aliases:
+  - 5-HT1B
+  - 5HT1B
+  - HTR1B
+  - serotonin 1B
+  genes:
+  - HTR1B
+  variants:
+  - neuromaps:
+      source: beliveau2017
+      desc: az10419369
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: beliveau2017-az10419369-MNI152-1mm
+    full_desc: PET tracer binding (Bmax) to 5-HT1b (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 36
+      age: 27.8 +/- 6.9
+    default: true
+  - neuromaps:
+      source: gallezot2010
+      desc: p943
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: gallezot2010-p943-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to 5-HT1b (serotonin receptor)
+    metric: BPnd
+    demographics:
+      N: 23
+      age: 28.7 +/- 7
+    default: false
+  - neuromaps:
+      source: savli2012
+      desc: p943
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: savli2012-p943-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to 5-HT1b (serotonin receptor)
+    metric: BPnd
+    demographics:
+      N: 23
+      age: 28.7 +/- 7
+    default: false
+  - neuromaps:
+      source: beliveau2017
+      desc: az10419369
+      space: fsaverage
+      format: surface
+      den: 164k
+    title: beliveau2017-az10419369-fsaverage-164k
+    full_desc: PET tracer binding (Bmax) to 5-HT1b (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 36
+      age: 27.8 +/- 6.9
+    default: true
+- name: 5HT2A
+  target: 5-HT2a
+  aliases:
+  - 5-HT2A
+  - 5HT2A
+  - HTR2A
+  - serotonin 2A
+  genes:
+  - HTR2A
+  variants:
+  - neuromaps:
+      source: beliveau2017
+      desc: cimbi36
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: beliveau2017-cimbi36-MNI152-1mm
+    full_desc: PET tracer binding (Bmax) to 5-HT2a (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 29
+      age: 22.6 +/- 2.7
+    default: true
+  - neuromaps:
+      source: savli2012
+      desc: altanserin
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: savli2012-altanserin-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to 5-HT2a (serotonin receptor)
+    metric: BPnd
+    demographics:
+      N: 19
+      age: 28.2 +/- 5.7
+    default: false
+  - neuromaps:
+      source: beliveau2017
+      desc: cimbi36
+      space: fsaverage
+      format: surface
+      den: 164k
+    title: beliveau2017-cimbi36-fsaverage-164k
+    full_desc: PET tracer binding (Bmax) to 5-HT2a (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 29
+      age: 22.6 +/- 2.7
+    default: true
+- name: 5HT4
+  target: 5-HT4
+  aliases:
+  - 5-HT4
+  - 5HT4
+  - HTR4
+  - serotonin 4
+  genes:
+  - HTR4
+  variants:
+  - neuromaps:
+      source: beliveau2017
+      desc: sb207145
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: beliveau2017-sb207145-MNI152-1mm
+    full_desc: PET tracer binding (Bmax) to 5-HT4 (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 59
+      age: 25.9 +/- 5.3
+    default: true
+  - neuromaps:
+      source: beliveau2017
+      desc: sb207145
+      space: fsaverage
+      format: surface
+      den: 164k
+    title: beliveau2017-sb207145-fsaverage-164k
+    full_desc: PET tracer binding (Bmax) to 5-HT4 (serotonin receptor)
+    metric: Bmax
+    demographics:
+      N: 59
+      age: 25.9 +/- 5.3
+    default: true
+- name: 5HT6
+  target: 5-HT6
+  aliases:
+  - 5-HT6
+  - 5HT6
+  - HTR6
+  - serotonin 6
+  genes:
+  - HTR6
+  variants:
+  - neuromaps:
+      source: radnakrishnan2018
+      desc: gsk215083
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: radnakrishnan2018-gsk215083-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to 5-HT6 (serotonin receptor)
+    metric: BPnd
+    demographics:
+      N: 30
+      age: 36.6 +/- 9.04
+    default: true
+- name: 5HTT
+  target: 5-HTT
+  aliases:
+  - 5-HT transporter
+  - 5HTT
+  - SERT
+  - SLC6A4
+  - serotonin transporter
+  genes:
+  - SLC6A4
+  variants:
+  - neuromaps:
+      source: beliveau2017
+      desc: dasb
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: beliveau2017-dasb-MNI152-1mm
+    full_desc: PET tracer binding (Bmax) to 5-HTT (serotonin transporter)
+    metric: Bmax
+    demographics:
+      N: 100
+      age: 25.1 +/- 5.8
+    default: true
+  - neuromaps:
+      source: fazio2016
+      desc: madam
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: fazio2016-madam-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to 5-HTT (serotonin transporter)
+    metric: BPnd
+    demographics:
+      N: 10
+      age: 51-67
+    default: false
+  - neuromaps:
+      source: savli2012
+      desc: dasb
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: savli2012-dasb-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to 5-HTT (serotonin transporter)
+    metric: BPnd
+    demographics:
+      N: 18
+      age: 30.5 +/- 9.5
+    default: false
+  - neuromaps:
+      source: beliveau2017
+      desc: dasb
+      space: fsaverage
+      format: surface
+      den: 164k
+    title: beliveau2017-dasb-fsaverage-164k
+    full_desc: PET tracer binding (Bmax) to 5-HTT (serotonin transporter)
+    metric: Bmax
+    demographics:
+      N: 100
+      age: 25.1 +/- 5.8
+    default: true
+- name: CB1
+  target: CB1
+  aliases:
+  - CB1
+  - CNR1
+  - cannabinoid 1
+  genes:
+  - CNR1
+  variants:
+  - neuromaps:
+      source: laurikainen2018
+      desc: fmpepd2
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: laurikainen2018-fmpepd2-MNI152-1mm
+    full_desc: PET tracer binding (Vt) to CB1 (cannabinoid receptor)
+    metric: Vt
+    demographics:
+      N: 22
+      age: 27.5 +/- 8.05
+    default: false
+  - neuromaps:
+      source: normandin2015
+      desc: omar
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: normandin2015-omar-MNI152-1mm
+    full_desc: PET tracer binding (Vt) to CB1 (cannabinoid receptor)
+    metric: Vt
+    demographics:
+      N: 77
+      age: 30.01 +/- 8.87
+    default: true
+- name: D1R
+  target: D1
+  aliases:
+  - D1
+  - D1R
+  - DRD1
+  - dopamine D1
+  - dopamine receptor D1
+  genes:
+  - DRD1
+  variants:
+  - neuromaps:
+      source: kaller2017
+      desc: sch23390
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: kaller2017-sch23390-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to D1 (dopamine receptor)
+    metric: BPnd
+    demographics:
+      N: 13
+      age: 33 +/- 13
+    default: true
+- name: D2R
+  target: D2
+  aliases:
+  - D2
+  - D2/3
+  - D2/D3
+  - D2R
+  - DRD2
+  - dopamine D2
+  - dopamine receptor D2
+  genes:
+  - DRD2
+  variants:
+  - neuromaps:
+      source: jaworska2020
+      desc: fallypride
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: jaworska2020-fallypride-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to D2 (dopamine receptor)
+    metric: BPnd
+    demographics:
+      N: 49
+      age: 18.41 +/- 0.57
+    default: false
+  - neuromaps:
+      source: sandiego2015
+      desc: flb457
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: sandiego2015-flb457-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to D2 (dopamine receptor)
+    metric: BPnd
+    demographics:
+      N: 55
+      age: 32.45 +/- 9.69
+    default: false
+  - neuromaps:
+      source: smith2017
+      desc: flb457
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: smith2017-flb457-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to D2 (dopamine receptor)
+    metric: BPnd
+    demographics:
+      N: 37
+      age: 48.36 +/- 16.93
+    default: false
+  - neuromaps:
+      source: malen2022
+      desc: raclopride
+      space: MNI152
+      format: volume
+      res: 2mm
+    title: malen2022-raclopride-MNI152-2mm
+    full_desc: PET tracer binding (BPnd) to D2 (dopamine receptor)
+    metric: BPnd
+    demographics:
+      N: 156
+      age: 27.76 +/- 9.44
+    default: true
+  - neuromaps:
+      source: alarkurtti2015
+      desc: raclopride
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: alarkurtti2015-raclopride-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to D2 (dopamine receptor)
+    metric: BPnd
+    demographics:
+      N: 7
+      age: 24 +/- 2
+    default: false
+- name: DAT
+  target: DAT
+  aliases:
+  - DAT
+  - SLC6A3
+  - dopamine transporter
+  genes:
+  - SLC6A3
+  variants:
+  - neuromaps:
+      source: sasaki2012
+      desc: fepe2i
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: sasaki2012-fepe2i-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to DAT (dopamine transporter)
+    metric: BPnd
+    demographics:
+      N: 6
+      age: 31.06 +/- 7.7
+    default: false
+  - neuromaps:
+      source: dukart2018
+      desc: fpcit
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: dukart2018-fpcit-MNI152-3mm
+    full_desc: SPECT tracer binding (SUVR) to DAT (dopamine transporter)
+    metric: SUVR
+    demographics:
+      N: 174
+      age: 61 +/- 11
+    default: true
+- name: GABAA_BZD
+  target: GABAa
+  aliases:
+  - GABA-A
+  - GABAA
+  - GABAA_BZD
+  - GABAa
+  - GABAa BZD
+  - GABRA1
+  - GABRA2
+  - GABRA3
+  - GABRA5
+  - benzodiazepine
+  genes:
+  - GABRA1
+  - GABRA2
+  - GABRA3
+  - GABRA5
+  - GABRB2
+  - GABRG2
+  variants:
+  - neuromaps:
+      source: norgaard2021
+      desc: flumazenil
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: norgaard2021-flumazenil-MNI152-1mm
+    full_desc: PET and autoradiography informed GABAa benzodiazepine binding-site density (Bmax; gaba receptor)
+    metric: null
+    demographics:
+      N: 16
+      age: 26.6 +/- 8
+    default: true
+  - neuromaps:
+      source: dukart2018
+      desc: flumazenil
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: dukart2018-flumazenil-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to GABAa (gaba receptor)
+    metric: BPnd
+    demographics:
+      N: 6
+      age: 43 +/- 4
+    default: false
+  - neuromaps:
+      source: norgaard2021
+      desc: flumazenil
+      space: fsaverage
+      format: surface
+      den: 164k
+    title: norgaard2021-flumazenil-fsaverage-164k
+    full_desc: PET and autoradiography informed GABAa benzodiazepine binding-site density (Bmax; gaba receptor)
+    metric: null
+    demographics:
+      N: 16
+      age: 26.6 +/- 8
+    default: true
+- name: GABAA_A5
+  target: GABAa-a5
+  aliases:
+  - GABAA_A5
+  - GABAa alpha5
+  - GABAa-a5
+  - GABRA5
+  - alpha5
+  genes:
+  - GABRA5
+  variants:
+  - neuromaps:
+      source: lukow2022
+      desc: ro154513
+      space: MNI152
+      format: volume
+      res: 2mm
+    title: lukow2022-ro154513-MNI152-2mm
+    full_desc: PET tracer binding (BPnd) to GABAa receptor, alpha5 subunit
+    metric: BPnd
+    demographics:
+      N: 10
+      age: 25.40 +/- 3.20
+    default: true
+- name: H3
+  target: H3
+  aliases:
+  - H3
+  - HRH3
+  - histamine H3
+  genes:
+  - HRH3
+  variants:
+  - neuromaps:
+      source: gallezot2017
+      desc: gsk189254
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: gallezot2017-gsk189254-MNI152-1mm
+    full_desc: PET tracer binding (Vt) to H3 (histamine receptor)
+    metric: Vt
+    demographics:
+      N: 8
+      age: 31.69 +/- 8.95
+    default: true
+- name: KOR
+  target: KOR
+  aliases:
+  - KOR
+  - OPRK1
+  - kappa opioid
+  - κ-opioid
+  genes:
+  - OPRK1
+  variants:
+  - neuromaps:
+      source: vijay2018
+      desc: ly2795050
+      space: MNI152
+      format: volume
+      res: 2mm
+    title: vijay2018-ly2795050-MNI152-2mm
+    full_desc: PET tracer binding (Vt) to KOR (kappa-opioid receptor)
+    metric: Vt
+    demographics:
+      N: 28
+      age: 33.5 +/- 11.3
+    default: true
+- name: M1
+  target: M1
+  aliases:
+  - CHRM1
+  - M1
+  - muscarinic M1
+  genes:
+  - CHRM1
+  variants:
+  - neuromaps:
+      source: naganawa2020
+      desc: lsn3172176
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: naganawa2020-lsn3172176-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to M1 (acetylcholine receptor)
+    metric: BPnd
+    demographics:
+      N: 24
+      age: 40.45 +/- 11.71
+    default: true
+- name: MOR
+  target: MOR
+  aliases:
+  - MOR
+  - OPRM1
+  - mu opioid
+  - μ-opioid
+  genes:
+  - OPRM1
+  variants:
+  - neuromaps:
+      source: turtonen2020
+      desc: carfentanil
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: turtonen2020-carfentanil-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to MOR (mu-opioid receptor)
+    metric: BPnd
+    demographics:
+      N: 39
+      age: 39.38 +/- 5.05
+    default: false
+  - neuromaps:
+      source: kantonen2020
+      desc: carfentanil
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: kantonen2020-carfentanil-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to MOR (mu-opioid receptor)
+    metric: BPnd
+    demographics:
+      N: 204
+      age: 32.3 +/- 10.8
+    default: true
+- name: NET
+  target: NET
+  aliases:
+  - NET
+  - SLC6A2
+  - noradrenaline transporter
+  - norepinephrine transporter
+  genes:
+  - SLC6A2
+  variants:
+  - neuromaps:
+      source: ding2010
+      desc: mrb
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: ding2010-mrb-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to NET (norepinephrine transporter)
+    metric: BPnd
+    demographics:
+      N: 77
+      age: 33.4 +/- 9.17
+    default: true
+  - neuromaps:
+      source: hesse2017
+      desc: methylreboxetine
+      space: MNI152
+      format: volume
+      res: 3mm
+    title: hesse2017-methylreboxetine-MNI152-3mm
+    full_desc: PET tracer binding (BPnd) to NET (norepinephrine transporter)
+    metric: BPnd
+    demographics:
+      N: 10
+      age: 33.3 (mean)
+    default: false
+- name: NMDA
+  target: NMDA
+  aliases:
+  - GRIN1
+  - GRIN2A
+  - GRIN2B
+  - NMDA
+  genes:
+  - GRIN1
+  - GRIN2A
+  - GRIN2B
+  variants:
+  - neuromaps:
+      source: galovic2021
+      desc: ge179
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: galovic2021-ge179-MNI152-1mm
+    full_desc: PET tracer binding (Vt) to NMDA (glutamate receptor)
+    metric: Vt
+    demographics:
+      N: 29
+      age: 40.9 +/- 12.7
+    default: true
+- name: VAChT
+  target: VAChT
+  aliases:
+  - SLC18A3
+  - VAChT
+  - acetylcholine transporter
+  - vesicular acetylcholine transporter
+  genes:
+  - SLC18A3
+  variants:
+  - neuromaps:
+      source: aghourian2017
+      desc: feobv
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: aghourian2017-feobv-MNI152-1mm
+    full_desc: PET tracer binding (SUVR) to VAChT (acetylcholine transporter)
+    metric: SUVR
+    demographics:
+      N: 18
+      age: 66.8 +/- 6.8
+    default: true
+  - neuromaps:
+      source: bedard2019
+      desc: feobv
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: bedard2019-feobv-MNI152-1mm
+    full_desc: PET tracer binding (SUVR) to VAChT (acetylcholine transporter)
+    metric: SUVR
+    demographics:
+      N: 5
+      age: 68.3 +/- 3.1
+    default: false
+  - neuromaps:
+      source: spreng
+      desc: feobv
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: spreng-feobv-MNI152-1mm
+    full_desc: PET tracer binding (SUVR) to VAChT (acetylcholine transporter)
+    metric: SUVR
+    demographics:
+      N: 3
+      age: 66.6 +/- 0.94
+    default: false
+  - neuromaps:
+      source: tuominen
+      desc: feobv
+      space: MNI152
+      format: volume
+      res: 2mm
+    title: tuominen-feobv-MNI152-2mm
+    full_desc: PET tracer binding (SUVR) to VAChT (acetylcholine transporter)
+    metric: SUVR
+    demographics:
+      N: 4
+      age: 37 +/- 10.2
+    default: false
+- name: nAChR_a4b2
+  target: a4b2
+  aliases:
+  - CHRNA4
+  - CHRNB2
+  - a4b2
+  - a4β2
+  - nAChR a4b2
+  - nAChR_a4b2
+  - nicotinic a4b2
+  - α4β2
+  genes:
+  - CHRNA4
+  - CHRNB2
+  variants:
+  - neuromaps:
+      source: hillmer2016
+      desc: flubatine
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: hillmer2016-flubatine-MNI152-1mm
+    full_desc: PET tracer binding (Vt) to a4b2 (acetylcholine receptor)
+    metric: Vt
+    demographics:
+      N: 30
+      age: 33.50 +/- 10.71
+    default: true
+- name: mGluR5
+  target: mGluR5
+  aliases:
+  - GRM5
+  - mGluR5
+  - metabotropic glutamate 5
+  genes:
+  - GRM5
+  variants:
+  - neuromaps:
+      source: dubois2015
+      desc: abp688
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: dubois2015-abp688-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to mGluR5 (glutamate receptor)
+    metric: BPnd
+    demographics:
+      N: 28
+      age: 33.1 +/- 11.2
+    default: false
+  - neuromaps:
+      source: rosaneto
+      desc: abp688
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: rosaneto-abp688-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to mGluR5 (glutamate receptor)
+    metric: BPnd
+    demographics:
+      N: 22
+      age: 67.9 +/- 9.6
+    default: false
+  - neuromaps:
+      source: smart2019
+      desc: abp688
+      space: MNI152
+      format: volume
+      res: 1mm
+    title: smart2019-abp688-MNI152-1mm
+    full_desc: PET tracer binding (BPnd) to mGluR5 (glutamate receptor)
+    metric: BPnd
+    demographics:
+      N: 73
+      age: 19.9 +/- 3.04
+    default: true

@@ -7,6 +7,8 @@ TASK_FAMILIES = [
     "static_gene_enrichment",
     "matrix_fc_enrichment",
     "static_gene_expression_map",
+    "static_gene_expression_decoding",
+    "receptor_gene_colocalization",
     "unknown",
     "static_small_world",
 ]
@@ -204,6 +206,89 @@ FAMILY_SLOT_SPECS = {
             "desc": "平滑核大小（sigma）",
         },
     },
+    "static_gene_expression_decoding": {
+        "roi_size": {
+            "type": "integer",
+            "required": False,
+            "default": 6,
+            "desc": "Allen ROI 球的尺寸（3/6/9mm）",
+        },
+        "method": {
+            "type": "string",
+            "required": False,
+            "default": "spearman",
+            "desc": "相关性方法（pearson / spearman）",
+        },
+        "top_k_genes": {
+            "type": "integer",
+            "required": False,
+            "default": 50,
+            "desc": "返回最相似的前 N 个基因",
+        },
+    },
+    "receptor_gene_colocalization": {
+        "receptor_map_path": {
+            "type": "string",
+            "required": False,
+            "desc": "可选：受体密度图文件路径",
+        },
+        "receptor_name": {
+            "type": "string",
+            "required": False,
+            "desc": "受体名称或别名（来自 receptors.yaml）",
+        },
+        "receptor_space": {
+            "type": "string",
+            "required": False,
+            "default": "MNI152",
+            "desc": "受体图的目标空间（MNI152 / fsaverage / fsLR 等）",
+        },
+        "neuromaps_cache_dir": {
+            "type": "string",
+            "required": False,
+            "desc": "本地 neuromaps 数据缓存目录",
+        },
+        "gene_names": {
+            "type": "string",
+            "required": True,
+            "desc": "基因名称列表（用空格或逗号分隔）",
+        },
+        "gene_map_path": {
+            "type": "string",
+            "required": False,
+            "desc": "可选：预先准备好的基因表达图（与受体图同空间）",
+        },
+        "roi_size": {
+            "type": "integer",
+            "required": False,
+            "default": 6,
+            "desc": "Allen ROI 球的尺寸（3/6/9mm）",
+        },
+        "smooth_sigma": {
+            "type": "number",
+            "required": False,
+            "default": 1.5,
+            "desc": "平滑核大小（sigma）",
+        },
+        "method": {
+            "type": "string",
+            "required": False,
+            "default": "spearman",
+            "desc": "相关性方法（pearson / spearman）",
+        },
+        "null_method": {
+            "type": "string",
+            "required": False,
+            "default": "shuffle",
+            "desc": "置换方式（shuffle / none）",
+        },
+        "permu_times": {
+            "type": "integer",
+            "required": False,
+            "default": 1000,
+            "desc": "置换次数",
+        },
+    },
 }
 
 
@@ -229,7 +314,9 @@ def _build_family_hint() -> str:
     lines.append("6) static_gene_enrichment: 静态脑图/簇图，做区域基因富集分析（Allen Brain 数据）。")
     lines.append("7) matrix_fc_enrichment: 连接矩阵/FC 列表，做功能连接富集分析（BAT FC 功能富集）。")
     lines.append("8) static_gene_expression_map: 静态基因表达可视化（基于 Allen ROI，生成连续表达图）。")
-    lines.append("9) unknown: 以上都不符合时使用。")
+    lines.append("9) static_gene_expression_decoding: 输入一张静态脑图，与每个基因的表达模式做空间相关，输出最相似基因。")
+    lines.append("10) receptor_gene_colocalization: 受体密度图与基因表达图做空间共定位（相关性/置换）。")
+    lines.append("11) unknown: 以上都不符合时使用。")
     lines.append("\n每个 family 需要的 slots 如下：")
 
     for fam, spec in FAMILY_SLOT_SPECS.items():
@@ -283,11 +370,18 @@ SLOT_DISPLAY_NAMES: Dict[str, str] = {
     "permu_times": "置换次数",
     "roi_size": "Allen ROI 球的尺寸（3/6/9mm）",
     "sample_thres": "至少多少 ROIs 映射到该区域才纳入分析",
-    "top_k_genes": "每个区域输出的基因数量",
+    "top_k_genes": "返回的基因数量（top-N）",
     "act_perc": "FC 富集时，区域激活比例阈值",
     "fc_threshold": "从矩阵提取 FC 时的阈值（绝对值）",
     "gene_names": "基因名称列表（用空格或逗号分隔）",
     "smooth_sigma": "平滑核大小（sigma）",
+    "gene_map_path": "预先准备好的基因表达图路径（与受体图同空间）",
+    "method": "相关性方法（pearson / spearman）",
+    "null_method": "置换方式（shuffle / none）",
+    "receptor_name": "受体名称或别名（来自 receptors.yaml）",
+    "receptor_map_path": "受体密度图文件路径",
+    "receptor_space": "受体图空间（MNI152 / fsaverage / fsLR 等）",
+    "neuromaps_cache_dir": "本地 neuromaps 数据缓存目录",
     # 以后要支持别的 family，就在这里继续补
 }
 

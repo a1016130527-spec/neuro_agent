@@ -14,12 +14,24 @@ from app.core.toolbox import toolbox
 from app.agents.planner import planner_agent
 from app.agents.executer import executer_agent
 import numpy as np
+import nibabel as nib
+from nilearn import datasets
 
 router = APIRouter()
 
 # 预览缓存目录
 PREVIEW_DIR = Path("temp_data") / "_preview"
 PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+TEMP_DATA_DIR = Path("temp_data").resolve()
+
+
+def _safe_under_temp(path_value: str) -> Path:
+    candidate = (TEMP_DATA_DIR / path_value).resolve()
+    try:
+        candidate.relative_to(TEMP_DATA_DIR)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="path escapes temp_data")
+    return candidate
 
 @router.get("/preview/{filename}")
 async def preview_nifti(filename: str):
@@ -29,7 +41,7 @@ async def preview_nifti(filename: str):
     - 用 nibabel 生成 float32 3D（4D 单帧 squeeze）
     - 缓存到 temp_data/_preview/{filename}.nii.gz
     """
-    src = Path("temp_data") / filename
+    src = _safe_under_temp(filename)
     if not src.exists():
         raise HTTPException(status_code=404, detail=f"file not found: {filename}")
 
@@ -65,9 +77,13 @@ async def atlas_aal_labelmap():
     返回 AAL labelmap（voxel 值就是 ROI id）
     你 toolbox.__init__ 已经 fetch_atlas_aal 过了，这里直接取同一份也行。
     """
-    # 直接用 nilearn 再取一次路径（会复用缓存）
+    map_path = getattr(toolbox, "aal_maps_path", None)
+    if map_path and Path(map_path).exists():
+        return FileResponse(str(map_path), media_type="application/gzip")
+
+    # 兼容旧测试桩或未初始化完整 toolbox 的场景
     aal = datasets.fetch_atlas_aal()
-    return FileResponse(aal.maps, media_type="application/gzip")
+    return FileResponse(str(aal.maps), media_type="application/gzip")
 
 
 @router.get("/atlas/aal/labels.json")
@@ -128,7 +144,8 @@ async def analyze_endpoint(
     if file:
         upload_dir = "temp_data"
         os.makedirs(upload_dir, exist_ok=True)
-        file_path = os.path.join(upload_dir, file.filename)
+        safe_name = os.path.basename(file.filename)
+        file_path = os.path.join(upload_dir, safe_name)
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
     
@@ -143,6 +160,11 @@ async def analyze_endpoint(
 
         # --- A. 运行 Planner ---
         print("🧠 [Planner] Starting...")
+        # 先发送一个轻量的 planner_chunk，让前端脱离“Waiting for planner...”
+        warmup_chunk = {"type": "planner_chunk", "content": " "}
+        yield f"data: {json.dumps(warmup_chunk, cls=NeuroJSONEncoder)}\n\n"
+        yield ":\n\n"
+        await asyncio.sleep(0)
         async for chunk in planner_agent(query, inspection_report):
             if chunk["type"] == "planner_finish":
                 plan_json = chunk["plan"]
@@ -194,6 +216,21 @@ async def analyze_endpoint(
 @router.get("/info")
 async def get_sys_info():
     return {"model_name": MODEL_NAME}
+
+@router.get("/mni_template")
+async def get_mni_template():
+    """
+    返回后端使用的 MNI 模板（与配准目标一致）
+    """
+    path = toolbox._ensure_ref_mni_path()
+    return FileResponse(path, media_type="application/gzip")
+
+@router.get("/report/{filename}")
+async def get_report(filename: str):
+    report_path = _safe_under_temp(str(Path("reports") / filename))
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="report not found")
+    return FileResponse(report_path, media_type="text/html")
 
 @router.get("/genes")
 async def get_gene_names():

@@ -2,6 +2,7 @@
 import traceback
 import json
 import asyncio
+import time
 from app.core.toolbox import toolbox
 from app.core.utils import resolve_step_args 
 from app.agents.evaluator import evaluator_agent
@@ -19,6 +20,7 @@ async def executer_agent(plan_json, file_path):
     
     # 初始化上下文
     context = {"uploaded_image": file_path}
+    run_start_ts = time.time()
     
     # 👉 新增：用于记录“最后一个输出”和“最后一个核心输出”
     last_output_key = None          # 任意 action 的最后输出
@@ -48,6 +50,7 @@ async def executer_agent(plan_json, file_path):
             log_msg = f"Step {step['step']}: {action}..."
             yield {"type": "executer_log", "content": log_msg}
             print(log_msg)
+            step_start_ts = time.time()
             
             # =========================================================
             # 核心逻辑：参数准备三步走
@@ -92,7 +95,90 @@ async def executer_agent(plan_json, file_path):
                 func = getattr(toolbox, action)
 
                 try:
-                    result = func(**real_args)
+                    if action == "generate_report":
+                        real_args["_context"] = context
+                        real_args["_trace_log"] = toolbox.trace_log
+                        real_args["_run_start_ts"] = run_start_ts
+
+                    if action == "preprocess_standardize_space":
+                        last_ants_stage = None
+                        last_ants_level = None
+                        last_ants_progress = -1
+                        last_heartbeat_ts = time.time()
+                        last_progress_ts = time.time()
+                        progress_queue = asyncio.Queue()
+
+                        def progress_cb(payload):
+                            try:
+                                loop = asyncio.get_running_loop()
+                                loop.call_soon_threadsafe(progress_queue.put_nowait, payload)
+                            except RuntimeError:
+                                try:
+                                    progress_queue.put_nowait(payload)
+                                except Exception:
+                                    pass
+
+                        real_args["_progress_cb"] = progress_cb
+                        task = asyncio.create_task(asyncio.to_thread(func, **real_args))
+                        while True:
+                            try:
+                                payload = progress_queue.get_nowait()
+                                yield {"type": "ants_progress", "payload": payload}
+                                # Throttle verbose log output from ANTs progress.
+                                stage = payload.get("stage")
+                                level = payload.get("level")
+                                progress = payload.get("overall_progress")
+                                if progress is None:
+                                    progress = payload.get("progress")
+                                if stage and (stage != last_ants_stage or level != last_ants_level):
+                                    # Mark previous stage as completed when stage switches.
+                                    if stage != last_ants_stage and last_ants_stage:
+                                        prev_cn = {
+                                            "Rigid": "刚体配准（Rigid）",
+                                            "Affine": "仿射配准（Affine）",
+                                            "SyN": "非线性配准（SyN）",
+                                        }.get(last_ants_stage, last_ants_stage)
+                                        yield {"type": "executer_log", "content": f"✔ {prev_cn}"}
+
+                                    last_ants_stage = stage
+                                    last_ants_level = level
+                                    stage_cn = {
+                                        "Rigid": "刚体配准（Rigid）",
+                                        "Affine": "仿射配准（Affine）",
+                                        "SyN": "非线性配准（SyN）",
+                                    }.get(stage, stage)
+                                    if stage == "SyN":
+                                        msg = f"⏳ {stage_cn}：进行中（精细调整）"
+                                    else:
+                                        msg = f"⏳ {stage_cn}：进行中"
+                                    yield {"type": "executer_log", "content": msg}
+                                if isinstance(progress, (int, float)) and progress >= 0:
+                                    if progress - last_ants_progress >= 5 or progress >= 100:
+                                        last_ants_progress = progress
+                                        stage_cn = {
+                                            "Rigid": "刚体配准（Rigid）",
+                                            "Affine": "仿射配准（Affine）",
+                                            "SyN": "非线性配准（SyN）",
+                                        }.get(stage, stage or "配准")
+                                        yield {"type": "executer_log", "content": f"⏳ {stage_cn} {int(progress)}%"}
+                                        last_progress_ts = time.time()
+                            except asyncio.QueueEmpty:
+                                pass
+
+                            now = time.time()
+                            if now - last_heartbeat_ts >= 15:
+                                last_heartbeat_ts = now
+                                if now - last_progress_ts >= 30:
+                                    yield {"type": "executer_log", "content": "⏱ [ANTs] 配准中（当前未输出迭代进度）"}
+                                else:
+                                    yield {"type": "executer_log", "content": "⏱ [ANTs] 配准中..."}
+
+                            if task.done():
+                                result = task.result()
+                                break
+                            await asyncio.sleep(0.2)
+                    else:
+                        result = func(**real_args)
                                     
                     if action in ("parcellate_and_extract", "auto_annotate_static_map"):
                         if "atlas_name" in real_args and real_args["atlas_name"]:
@@ -138,7 +224,34 @@ async def executer_agent(plan_json, file_path):
                         print(msg)
                         yield {"type": "executer_log", "content": msg}
                         del real_args['source_file']
-                        result = func(**real_args)
+                        if action == "preprocess_standardize_space":
+                            progress_queue = asyncio.Queue()
+
+                            def progress_cb(payload):
+                                try:
+                                    loop = asyncio.get_running_loop()
+                                    loop.call_soon_threadsafe(progress_queue.put_nowait, payload)
+                                except RuntimeError:
+                                    try:
+                                        progress_queue.put_nowait(payload)
+                                    except Exception:
+                                        pass
+
+                            real_args["_progress_cb"] = progress_cb
+                            task = asyncio.create_task(asyncio.to_thread(func, **real_args))
+                            while True:
+                                try:
+                                    payload = progress_queue.get_nowait()
+                                    yield {"type": "ants_progress", "payload": payload}
+                                except asyncio.QueueEmpty:
+                                    pass
+
+                                if task.done():
+                                    result = task.result()
+                                    break
+                                await asyncio.sleep(0.2)
+                        else:
+                            result = func(**real_args)
                     else:
                         raise e
 
@@ -156,6 +269,24 @@ async def executer_agent(plan_json, file_path):
                     print(msg)
                     yield {"type": "executer_log", "content": msg}
 
+                step_dur = round(time.time() - step_start_ts, 3)
+                yield {"type": "executer_log", "content": f"⏱ Step {step['step']} completed in {step_dur}s"}
+
+                # ✅ 如果是空间标准化，通知前端加载 MNI 输出
+                try:
+                    if action == "preprocess_standardize_space" and isinstance(result, str):
+                        from pathlib import Path
+                        mni_name = Path(result).name
+                        yield {
+                            "type": "mni_update",
+                            "payload": {
+                                "mni_path": result,
+                                "mni_url": f"/preview/{mni_name}",
+                            },
+                        }
+                except Exception as e:
+                    yield {"type": "executer_log", "content": f"⚠️ mni_update skipped: {e}"}
+
                 # ===== 通用主结果注册逻辑（不关心是哪一个 action） =====
                 if isinstance(result, dict) and result.get("_primary") is True:
                     # 拷贝一份，去掉内部标记，避免前端看到这个私有字段
@@ -170,7 +301,7 @@ async def executer_agent(plan_json, file_path):
                     # 把不以 generate_ 开头的 action 视为“核心计算步骤”
                     if not action.startswith("generate_"):
                         last_core_output_key = save_key
-                    if action == "gene_expression_map":
+                    if action in ("gene_expression_map", "receptor_gene_colocalization"):
                         gene_url = result.get("gene_map_url")
                         if gene_url:
                             yield {
