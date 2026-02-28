@@ -1,1 +1,0 @@
-# nibabel-nitest-cifti2
