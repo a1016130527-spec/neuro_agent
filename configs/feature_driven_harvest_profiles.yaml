@@ -1,0 +1,210 @@
+profiles:
+  case_control_group_comparison:
+    target_gap_priority: 1
+    required_positive_signals:
+      - patient vs control
+      - patients vs controls
+      - healthy control
+      - healthy controls
+      - control group
+      - patient group
+      - group comparison
+      - between-group
+      - case-control
+      - disease vs healthy
+      - controls > patients
+      - patients > controls
+      - sad + hc
+      - mdd + hc
+      - bd + hc
+      - bpd + hc
+    negative_signals:
+      - one-sample t-test patient group
+      - one sample t test patient group
+      - correlation with
+      - symptom severity
+      - treatment duration
+      - in patient group
+      - connectivity seed
+      - seed-to-voxel
+      - ppi
+      - mvpa
+      - searchlight
+    preferred_metadata_fields:
+      - image_name
+      - description
+      - contrast_definition
+      - collection_name
+      - collection_description
+      - collection_group_description
+    query_terms:
+      - patient vs control
+      - healthy control
+      - group comparison
+      - between-group
+      - disease vs healthy
+      - social anxiety disorder
+      - depression
+      - schizophrenia
+      - stroke
+      - tumor
+    study_design_expectation: group_comparison
+    independence_preference: independent_base
+    likely_carriers:
+      - collection description
+      - collection group_description
+      - image title
+    likely_source_patterns:
+      - clinical cohort
+      - disease-control cohort
+      - patient/control collection
+    download_threshold: 80
+    review_threshold: 58
+  meta_derived:
+    target_gap_priority: 2
+    required_positive_signals:
+      - meta-analysis
+      - meta analytic
+      - ale
+      - activation likelihood estimation
+      - cbma
+      - coordinate-based meta-analysis
+      - coordinate based meta-analysis
+      - multi-study
+      - neurosynth
+      - neuroquery
+      - stouffer
+      - brainmap
+      - pooled activation
+    negative_signals:
+      - single subject
+      - subject 1
+      - task contrast only
+      - one sample
+      - seed connectivity
+      - correlation with
+      - patient group only
+    preferred_metadata_fields:
+      - image_name
+      - description
+      - collection_name
+      - collection_description
+      - collection_group_description
+    query_terms:
+      - meta-analysis
+      - ale
+      - cbma
+      - activation likelihood estimation
+      - coordinate-based meta-analysis
+      - multi-study
+      - neurosynth
+      - neuroquery
+      - stouffer
+      - brainmap
+    study_design_expectation: meta_analysis
+    independence_preference: independent_base_or_curated_meta
+    likely_carriers:
+      - image title
+      - collection title
+      - collection description
+    likely_source_patterns:
+      - ale collection
+      - cbma collection
+      - decoder collection
+      - multimodal meta-analysis
+    download_threshold: 88
+    review_threshold: 62
+  annotation:
+    target_gap_priority: 3
+    required_positive_signals:
+      - lesion
+      - stroke
+      - tumor
+      - tumour
+      - infarct
+      - atrophy
+      - amygdala
+      - hippocampus
+      - insula
+      - semantic
+      - language
+      - atlas
+      - network
+    negative_signals:
+      - meta-analysis
+      - ale
+      - neurosynth
+      - neuroquery
+      - group comparison
+      - patient vs control
+      - hemisphere
+      - left >
+      - right >
+    preferred_metadata_fields:
+      - image_name
+      - description
+      - collection_name
+      - collection_description
+    query_terms:
+      - lesion
+      - stroke
+      - tumor
+      - semantic
+      - language
+      - atlas
+      - region
+      - network
+    study_design_expectation: descriptive_or_single_case
+    independence_preference: independent_base
+    likely_carriers:
+      - image title
+      - collection title
+      - collection description
+    likely_source_patterns:
+      - lesion case
+      - atlas/stat map
+      - language mapping
+    download_threshold: 68
+    review_threshold: 44
+  lateralization:
+    target_gap_priority: 4
+    required_positive_signals:
+      - left
+      - right
+      - bilateral
+      - hemisphere
+      - hemispheric
+      - lateralization
+      - left motor
+      - right motor
+    negative_signals:
+      - healthy control
+      - patient vs control
+      - group comparison
+      - meta-analysis
+      - ale
+      - neurosynth
+      - neuroquery
+    preferred_metadata_fields:
+      - image_name
+      - description
+      - collection_name
+      - collection_description
+    query_terms:
+      - left hemisphere
+      - right hemisphere
+      - bilateral
+      - lateralization
+      - motor response
+      - face/voice
+    study_design_expectation: hemispheric_or_bilateral_contrast
+    independence_preference: independent_base
+    likely_carriers:
+      - image title
+      - image description
+    likely_source_patterns:
+      - left-right pair
+      - bilateral contrast
+      - hemispheric task map
+    download_threshold: 62
+    review_threshold: 40

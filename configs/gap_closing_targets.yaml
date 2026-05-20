@@ -1,0 +1,31 @@
+lanes:
+  case_control / group_comparison:
+    approved_min_target: 80
+    preferred_sources:
+      - neurovault
+    wave_download_cap: 10
+    min_score: 70
+  annotation:
+    approved_min_target: 70
+    preferred_sources:
+      - neurovault
+    wave_download_cap: 15
+    min_score: 50
+  lateralization:
+    approved_min_target: 70
+    preferred_sources:
+      - neurovault
+    wave_download_cap: 15
+    min_score: 50
+  meta_derived:
+    approved_min_target: 50
+    preferred_sources:
+      - osf
+      - neurovault
+      - zenodo
+      - figshare
+    wave_download_cap: 10
+    min_score: 82
+loop:
+  max_waves: 4
+  stop_after_consecutive_zero_approved: 2

@@ -1,0 +1,38 @@
+path,asset_type,family_scope,layer,purpose,trusted_for_main_paper,known_risks,notes
+benchmarks/manifests/legacy_base_case_manifest_220.csv,manifest,all_families,benchmark_design,220 base mother manifest,no,legacy gold paths for net/rec often missing,base composition 90/30/30/40/30
+benchmarks/manifests/master_manifest_neurovault500.csv,manifest,all_families,benchmark_design,500 NV design manifest,no,historical gold path mismatches severe,do not score directly without repair
+benchmarks/manifests/data500.csv,manifest,all_families,benchmark_design/runtime,500 runtime cases with aggregated eval-unit design columns,partial,network/recovery gold mostly blank; inventory not equal scored benchmark,500 runtime case_id rows; design_unit_count/design_unit_ids preserve 220 base + 280 derived design
+benchmarks/manifests/network_report_formal_slice_manifest_expanded.csv,manifest,network_report,formalization,network formal slice run input,partial,contract-level scoring only,38-case formal slice
+benchmarks/manifests/recovery_formal_slice_manifest.csv,manifest,recovery,formalization,recovery formal slice run input,partial,manifest-expected-field coupling risk,138-case formal slice
+benchmarks/scripts/resolve_public_assets.py,script,all_families,acquisition,resolve locator and provenance fields,no,hardcoded project root and legacy path assumptions,no download/no scoring
+benchmarks/scripts/download_resolved_assets.py,script,all_families,acquisition,download/copy assets and write resolved paths,no,network availability and locator quality,no gold/no scoring
+benchmarks/scripts/run_batch.py,script,all_families,execution,orchestrate runner+gold+score chain,partial,trust depends on prediction/gold contract quality,canonical batch entry
+benchmarks/scripts/run_neuroagent.py,script,atlas_centric,execution,raw execution and prediction export,partial,old runs may carry old exporter behavior,current code contains raw-source fix and QA recompute split
+benchmarks/scripts/score_case.py,script,all_families,scoring,unified scorer and status output,yes,network/recovery metric semantics are weak for capability claims,contains ROI contamination guard
+benchmarks/scripts/generate_consensus_gold.py,script,atlas_centric,gold,dual-reference consensus gold generation,partial,gold quality depends on references and consensus heuristics,critical for roi/ann/li
+benchmarks/scripts/generate_network_report_gold.py,script,network_report,gold,network_report MVP gold schema,no,no numeric graph target values,structure-compliance gold only
+benchmarks/scripts/generate_recovery_gold.py,script,recovery,gold,recovery gold from expected behavior fields,no,same manifest expectations may leak into prediction/template,formal contract gold
+benchmarks/scripts/run_human_typical_baseline.py,script,atlas_centric,execution,baseline prediction payload,yes,backend assumptions and atlas compatibility constraints,used in main comparisons
+benchmarks/scripts/run_reference_a.py,script,atlas_centric,gold_reference,reference A payload for consensus,partial,not a main comparison method,feeds consensus gold
+benchmarks/scripts/run_reference_b.py,script,atlas_centric,gold_reference,reference B payload for consensus,partial,not a main comparison method,feeds consensus gold
+benchmarks/scripts/run_network_report_baseline.py,script,network_report,execution,network baseline payload,no,full scores may be trivial under current gold,formal contract path
+benchmarks/scripts/run_network_report_neuroagent.py,script,network_report,execution,network neuroagent payload,no,metric correctness not validated by scorer,formal contract path
+benchmarks/scripts/run_recovery_baseline.py,script,recovery,execution,recovery baseline payload,no,prediction can echo expected fields,formal contract path
+benchmarks/scripts/run_recovery_neuroagent.py,script,recovery,execution,recovery neuroagent payload,no,prediction may still align with expected manifest fields,formal contract path
+benchmarks/reports/full_runs/audit_20260421/findings.csv,report,all_families,audit,historical contamination/mismatch findings,no,historical context only,critical evidence for old-risk isolation
+benchmarks/reports/full_runs/anomaly_score_audit_20260422.md,report,all_families,audit,root-cause writeup for anomalous scores,no,not a performance report,explains perfect-score anomalies
+benchmarks/reports/full_runs/rerun30_metric_process_comparison_guarded_20260422.md,report,roi_quant_focus,audit,guarded rescoring proof,no,small subset only,shows contaminated ROI payload rejection
+benchmarks/reports/full_runs/rerun30_roi_clean_raw_scores_20260422.csv,report,roi_quant,actual_scored,clean raw-source ROI subset results,yes,subset size only 6 cases,strong post-fix evidence
+benchmarks/reports/full_runs/unified_eval_merged_full_process_summary_20260421.csv,report,all_families,actual_scored,mass merged process summary,no,mixes historically contaminated and trivial-score families,cannot be direct main-evidence
+benchmarks/runs/unified_eval_merged_atlas300_full_regold_20260421,run,atlas_centric,actual_scored,large atlas rerun with regold,no,ROI neuroagent payload contamination markers present,legacy critical run
+benchmarks/runs/unified_eval_merged_netrec200_full_20260421,run,network_recovery,actual_scored,200-case net+rec scored run,no,all-1.0 scores under weak/formal contracts,appendix only
+benchmarks/runs/rerun30_task_process_compare_20260422,run,mixed30,actual_scored,30-case process compare baseline,no,contains old contaminated ROI neuroagent payload,use only for anomaly audit
+benchmarks/runs/rerun30_task_process_compare_20260422_guarded,run,mixed30,audit,guarded rescoring run,partial,not regenerated predictions,proves scorer guard catches contamination
+benchmarks/runs/export_contract_fix_30_20260422,run,roi_quant+lateralization,audit,post-fix contract validation run,yes,small sample and neuroagent-only scoring,strong fix verification
+benchmarks/runs/rerun30_roi_clean_raw_20260422,run,roi_quant,actual_scored,ROI clean raw-source rerun,yes,only 6 roi cases,best direct proof of raw-source scoring
+benchmarks/runs/all_data_rerun_atlas_20260415,run,atlas_centric,main_results_claim,paper atlas-main source run,partial,aggregate/case_index stale vs scores and contract-version drift,needs release freeze and re-audit
+reports/paper_main_benchmark_rerun_summary.csv,report,atlas_centric,main_results_claim,paper table input summary,partial,depends on underlying run consistency and scorer version,usable with strict run whitelist
+reports/paper_table_inputs_formal_family_summary.csv,report,network+recovery,formalization,paper formal-family table input,partial,not equivalent to capability benchmark,appendix-oriented
+benchmarks/reports/local_asset_audit/unified_eval_neurovault500_canonical_audit.json,report,all_families,acquisition,canonical asset/gold readiness audit,no,not model performance,326 ready + 174 needs_generate_gold
+docs/current_benchmark_status_snapshot_v4.md,doc,all_families,paper_claim,latest benchmark status narrative,no,claim/design text may exceed scored evidence,supporting context only
+benchmarks/docs/contracts.md,doc,atlas_centric(+legacy notes),contract_doc,benchmark contract documentation,no,outdated vs current scorer/runner behavior,must be updated or marked legacy

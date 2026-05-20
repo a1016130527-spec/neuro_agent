@@ -1,0 +1,35 @@
+baseline_scorable_total: 262
+
+atlas_centric:
+  roi_quant:
+    harvest_multiplier: 3
+    resolve_multiplier: 3
+    download_budget_multiplier: 3
+    post_filter_target: 18
+    scorable_target_contribution: 6
+  annotation:
+    harvest_multiplier: 3
+    resolve_multiplier: 3
+    download_budget_multiplier: 3
+    post_filter_target: 36
+    scorable_target_contribution: 12
+  lateralization:
+    harvest_multiplier: 3
+    resolve_multiplier: 3
+    download_budget_multiplier: 3
+    post_filter_target: 30
+    scorable_target_contribution: 10
+
+network_report_formal_subbenchmark_expansion:
+  harvest_multiplier: 3
+  resolve_multiplier: 3
+  download_budget_multiplier: 3
+  post_filter_target: 40
+  scorable_target_contribution: 10
+
+recovery_bounded_expansion:
+  harvest_multiplier: 3
+  resolve_multiplier: 3
+  download_budget_multiplier: 3
+  post_filter_target: 30
+  scorable_target_contribution: 6

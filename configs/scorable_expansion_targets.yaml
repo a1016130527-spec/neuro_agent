@@ -1,0 +1,51 @@
+total_case_target_min: 500
+total_case_target_max: 800
+scorable_case_target_min: 400
+scorable_case_target_max: 600
+
+family_targets:
+  roi_quant:
+    current_confirmed_scorable: 90
+    target_scorable_min: 150
+    remaining_gap: 60
+    acquisition_needed: conditional
+    gold_needed: yes
+    scorer_needed: no
+    export_needed: no
+    review_needed: yes
+  annotation:
+    current_confirmed_scorable: 30
+    target_scorable_min: 100
+    remaining_gap: 70
+    acquisition_needed: likely
+    gold_needed: yes
+    scorer_needed: no
+    export_needed: no
+    review_needed: yes
+  lateralization:
+    current_confirmed_scorable: 30
+    target_scorable_min: 100
+    remaining_gap: 70
+    acquisition_needed: likely
+    gold_needed: yes
+    scorer_needed: no
+    export_needed: no
+    review_needed: yes
+  network_report:
+    current_confirmed_scorable: 6
+    target_scorable_min: 50
+    remaining_gap: 44
+    acquisition_needed: yes
+    gold_needed: yes
+    scorer_needed: no
+    export_needed: partial
+    review_needed: yes
+  recovery:
+    current_confirmed_scorable: 4
+    target_scorable_min: 20
+    remaining_gap: 16
+    acquisition_needed: conditional
+    gold_needed: yes
+    scorer_needed: no
+    export_needed: partial
+    review_needed: yes

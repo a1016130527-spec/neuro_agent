@@ -1,0 +1,31 @@
+total_case_target_min: 500
+total_case_target_max: 800
+scorable_case_target_min: 400
+scorable_case_target_max: 600
+
+family_targets:
+  roi_quant:
+    current_scorable: 93
+    target_scorable_min: 150
+    remaining_gap: 57
+    major_blocker: provenance + duplicate/review
+  annotation:
+    current_scorable: 67
+    target_scorable_min: 100
+    remaining_gap: 33
+    major_blocker: duplicate + review/independence
+  lateralization:
+    current_scorable: 61
+    target_scorable_min: 100
+    remaining_gap: 39
+    major_blocker: duplicate + review/independence
+  network_report:
+    current_scorable: 6
+    target_scorable_min: 50
+    remaining_gap: 44
+    major_blocker: coverage + gold + export
+  recovery:
+    current_scorable: 4
+    target_scorable_min: 20
+    remaining_gap: 16
+    major_blocker: coverage + gold + export

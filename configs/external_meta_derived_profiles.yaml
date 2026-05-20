@@ -1,0 +1,61 @@
+profiles:
+  external_meta_derived:
+    positive_signals:
+      - ale
+      - activation likelihood estimation
+      - cbma
+      - coordinate-based meta-analysis
+      - coordinate based meta-analysis
+      - meta-analysis
+      - meta analytic
+      - multi-study
+      - pooled
+      - quantitative synthesis
+      - neurosynth
+      - neuroquery
+      - gingerale
+      - sdm
+      - explicit downloadable nifti
+      - stat map
+    negative_signals:
+      - figure only
+      - decoder screenshot
+      - coactivation figure
+      - review article without asset
+      - text summary
+      - poster
+      - abstract only
+      - pdf only
+      - jpg
+      - png
+    source_priority:
+      osf: 5
+      zenodo: 3
+      figshare: 2
+      github: 1
+      publisher_supplement: 1
+    query_terms:
+      - activation likelihood estimation
+      - ALE meta-analysis
+      - coordinate-based meta-analysis
+      - CBMA neuroimaging
+      - meta-analysis fMRI maps
+      - GingerALE output
+      - SDM meta-analysis
+      - pooled activation map
+      - quantitative synthesis neuroimaging
+      - explicit meta-analytic statistical map
+    record_types:
+      - osf_node
+      - zenodo_record
+      - figshare_article
+      - github_release_or_repo
+      - publisher_supplement
+    required_provenance_fields:
+      - source_db
+      - source_record_id
+      - source_url
+      - record_title
+      - file_url_or_record_landing
+    download_threshold: 88
+    review_threshold: 58

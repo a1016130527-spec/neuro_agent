@@ -1,0 +1,79 @@
+profiles:
+  external_meta_derived_v2:
+    positive_signals:
+      - ale
+      - activation likelihood estimation
+      - cbma
+      - coordinate-based meta-analysis
+      - coordinate based meta-analysis
+      - meta-analysis
+      - sdm
+      - sdm-psi
+      - gingerale
+      - coordinates
+      - nifti
+      - nii
+      - statistical map
+      - downloadable archive
+      - maps
+      - multi-study
+      - pooled activation
+    negative_signals:
+      - figure only
+      - screenshot
+      - decoder only
+      - coactivation figure
+      - review article without asset
+      - record-only with no file
+      - pdf-only with no downloadable map package
+      - jpg
+      - png
+      - poster
+    source_priority:
+      osf: 5
+      github: 3
+      publisher_supplement: 3
+      zenodo: 2
+      figshare: 1
+    source_thresholds:
+      osf:
+        review_threshold: 52
+        download_threshold: 82
+      github:
+        review_threshold: 66
+        download_threshold: 92
+      publisher_supplement:
+        review_threshold: 66
+        download_threshold: 92
+      zenodo:
+        review_threshold: 72
+        download_threshold: 98
+      figshare:
+        review_threshold: 76
+        download_threshold: 102
+    query_terms:
+      - activation likelihood estimation
+      - ALE meta-analysis
+      - coordinate-based meta-analysis
+      - SDM meta-analysis
+      - SDM-PSI neuroimaging
+      - GingerALE output
+      - meta-analysis fMRI maps
+    focused_osf_nodes:
+      - txrfc
+      - xag3j
+      - 9fsnp
+      - w6s87
+      - 4aqn5
+      - p5d9f
+      - m2bzu
+    record_types:
+      - project_level_candidate
+      - record_level_candidate
+      - file_level_candidate
+    required_provenance_fields:
+      - source_db
+      - source_record_id
+      - source_url
+      - record_title
+      - file_url_or_record_landing

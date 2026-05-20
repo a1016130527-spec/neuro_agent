@@ -1,0 +1,110 @@
+hard_targets:
+  total_eval_objects:
+    min: 500
+    max: 800
+  total_scorable:
+    min: 400
+    max: 600
+  family_targets:
+    roi_quant:
+      current_scorable: 108
+      target_scorable: 150
+      remaining_gap: 42
+      acquisition_priority: p0
+      preferred_sources: [neurovault, osf, github, zenodo, figshare]
+      fallback_sources: [publisher_supplement, project_page_archive]
+      blocker_type: acquisition_plus_duplicate
+    annotation:
+      current_scorable: 95
+      target_scorable: 100
+      remaining_gap: 5
+      acquisition_priority: p0
+      preferred_sources: [neurovault, osf, github, publisher_supplement]
+      fallback_sources: [zenodo, figshare, project_page_archive]
+      blocker_type: acquisition_plus_review
+    lateralization:
+      current_scorable: 67
+      target_scorable: 100
+      remaining_gap: 33
+      acquisition_priority: p0
+      preferred_sources: [neurovault, osf, github, publisher_supplement]
+      fallback_sources: [zenodo, figshare, project_page_archive]
+      blocker_type: acquisition_plus_duplicate
+    network_report:
+      current_scorable: 6
+      target_scorable: 50
+      remaining_gap: 44
+      acquisition_priority: p0
+      preferred_sources: [neurovault, osf, github]
+      fallback_sources: [zenodo, figshare, project_page_archive]
+      blocker_type: acquisition_plus_gold_export
+    recovery:
+      current_scorable: 4
+      target_scorable: 20
+      remaining_gap: 16
+      acquisition_priority: p1
+      preferred_sources: [neurovault, osf, github]
+      fallback_sources: [zenodo, figshare, project_page_archive]
+      blocker_type: acquisition_plus_gold_export
+
+budget_policy:
+  default_budget_multiplier_allowed: [2, 3, 5]
+  escalation_policy:
+    round1: 2
+    round2: 3
+    round3: 5
+    round4_plus: source_switch_keyword_expansion_project_widening
+
+pre_download_dedup:
+  title_similarity_top_k_default: 3
+  title_similarity_top_k_high_gap: 5
+  similarity_token_limit: 16
+  preserve_large_family_representatives: true
+  preserve_collection_representatives: true
+
+family_routing:
+  roi_quant:
+    broaden_recall: true
+    keep_non_obvious_duplicates: true
+    target_download_floor_per_round: 30
+  annotation:
+    broaden_recall: true
+    keep_non_obvious_duplicates: true
+    target_download_floor_per_round: 20
+  lateralization:
+    broaden_recall: true
+    keep_non_obvious_duplicates: true
+    target_download_floor_per_round: 20
+  network_report:
+    formalize_in_parallel: true
+    require_roi_structured_or_matrix_friendly_bias: true
+    target_download_floor_per_round: 20
+  recovery:
+    formalize_in_parallel: true
+    target_download_floor_per_round: 10
+
+rounds:
+  - label: hard_target_round1
+    budget_multiplier: 2
+    target_download_cap: 80
+    queries:
+      neurovault: ["lesion", "asymmetry", "meta analysis", "connectivity"]
+      github: ["nii.gz lesion atlas", "dscalar roi matrix", "network report roi"]
+      zenodo: ["meta analysis nifti", "lesion atlas nifti", "roi matrix"]
+      generic: ["supplementary nifti", "stat map zip", "roi summary csv"]
+  - label: hard_target_round2
+    budget_multiplier: 3
+    target_download_cap: 120
+    queries:
+      neurovault: ["patient control", "stroke", "tumor", "semantic"]
+      github: ["lesion nifti release", "fmri stat map archive", "recovery roi"]
+      zenodo: ["patient control map", "brain lesion nifti", "network matrix"]
+      generic: ["supplementary archive nifti", "project page download roi", "group contrast map"]
+  - label: hard_target_round3
+    budget_multiplier: 5
+    target_download_cap: 180
+    queries:
+      neurovault: ["aphasia", "hemisphere", "language lateralization", "ale"]
+      github: ["lateralization nifti", "annotation atlas map", "connectome report"]
+      zenodo: ["ale map", "lateralization atlas", "connectivity report"]
+      generic: ["publisher supplementary lesion map", "downloadable stat map archive", "roi report intermediate"]

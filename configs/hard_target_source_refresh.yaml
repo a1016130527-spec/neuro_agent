@@ -1,0 +1,67 @@
+source_priority:
+  openneuro: 1
+  nitrc: 1
+  nitrc_ir: 1
+  xnat: 1
+  brainlife: 1
+  dryad: 2
+  gnode: 2
+  grand_challenge: 2
+  ebrains: 2
+
+family_query_plan:
+  roi_quant:
+    queries:
+      - roi table
+      - roi summary
+      - atlas-based
+      - parcellation
+      - regional measures
+      - connectivity summary
+      - segmentation summary
+      - derivative csv
+    sources: [openneuro, nitrc, nitrc_ir, xnat, brainlife, dryad, ebrains]
+  network_report:
+    queries:
+      - connectivity matrix
+      - connectome
+      - graph metrics
+      - network summary
+      - adjacency matrix
+      - tractography
+      - functional connectivity derivatives
+      - report json
+    sources: [openneuro, xnat, brainlife, ebrains, gnode]
+  recovery:
+    queries:
+      - lesion mask
+      - stroke lesion
+      - tumor lesion
+      - recovery qc
+      - repair intermediate
+      - challenge bundle
+      - derivative warning
+    sources: [openneuro, nitrc, nitrc_ir, xnat, grand_challenge, brainlife]
+  annotation:
+    queries:
+      - atlas annotation
+      - lesion labels
+    sources: [dryad, grand_challenge]
+  lateralization:
+    queries:
+      - hemisphere asymmetry
+      - language lateralization
+    sources: [nitrc, nitrc_ir, xnat, grand_challenge]
+
+download_limits:
+  total: 36
+  roi_quant: 18
+  network_report: 10
+  recovery: 8
+  annotation: 4
+  lateralization: 4
+
+structured_tokens:
+  roi_quant: [roi, atlas, parcel, parcellation, regional, thickness, volume, csv, tsv, json, matrix, derivative, summary, segmentation]
+  network_report: [connectivity, connectome, adjacency, graph, network, tractography, report, summary, csv, json, matrix]
+  recovery: [lesion, stroke, tumor, repair, recovery, qc, warning, intermediate, mask, bundle, metadata]

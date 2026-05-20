@@ -1,0 +1,22 @@
+path,run_type,family_scope,case_scope,uses_new_payload_fix,known_manifest_mismatch_risk,contamination_risk,suitable_for_main_results,suitable_for_appendix,explanation
+benchmarks/runs/unified_eval_merged_atlas300_full_regold_20260421,full_rerun,roi_quant+annotation+lateralization,300 cases,no,medium,high,no,yes,large run but neuroagent ROI payload markers point to compute_roi_stats legacy source
+benchmarks/runs/unified_eval_merged_netrec200_full_20260421,full_rerun,network_report+recovery,200 cases,not_applicable,medium,low,no,yes,all scores 1.0 under weak/formal contracts not strong capability evidence
+benchmarks/runs/rerun30_task_process_compare_20260422,process_compare,roi+ann+li+net+rec,30 cases,no,low,high,no,yes,used for anomaly analysis and old behavior capture not for final claims
+benchmarks/runs/rerun30_task_process_compare_20260422_guarded,guarded_rescore,roi+ann+li+net+rec,30 cases,guard_only,low,low,no,yes,does not regenerate predictions but proves scorer guard rejects contaminated ROI payloads
+benchmarks/runs/export_contract_fix_30_20260422,contract_fix_validation,roi_quant+lateralization,30 cases,yes,low,low,partial,yes,post-fix validation with QA recompute separated from scorer fields
+benchmarks/runs/rerun30_roi_clean_raw_20260422,clean_rerun,roi_quant,6 cases,yes,low,low,yes,yes,clear raw-source markers in payload and successful guarded scoring
+benchmarks/runs/all_data_rerun_atlas_20260415,atlas_main_claim_run,roi_quant+annotation+lateralization,150 cases,mixed_or_unknown,medium,medium,partial,yes,paper-facing summaries depend on this run but run metadata files are inconsistent with score artifacts
+benchmarks/runs/all_data_rerun_network_20260415,all_data_family_run,network_report,81 cases,not_applicable,medium,low,no,yes,formal-family structural scoring only
+benchmarks/runs/all_data_rerun_recovery_clean_20260415,all_data_family_run,recovery,162 cases,not_applicable,medium,low,no,yes,formal-family behavior-template scoring only
+benchmarks/runs/network_report_formal_slice_recovered,formal_slice,network_report,12 cases,not_applicable,low,low,no,yes,formalization progress evidence
+benchmarks/runs/network_report_formal_slice_gap_close_topup,formal_slice,network_report,12 cases,not_applicable,low,low,no,yes,gap-closing topup evidence
+benchmarks/runs/network_report_formal_slice_expanded,formal_slice,network_report,38 cases,not_applicable,low,low,no,yes,expanded formal slice still contract-level metrics
+benchmarks/runs/recovery_formal_slice_expanded,formal_slice,recovery,138 cases,not_applicable,low,low,no,yes,large formal recovery slice not main capability benchmark
+benchmarks/reports/full_runs/unified_eval_merged_full_process_summary_20260421.csv,merged_report,all_families,1000 scored rows,mixed,medium,high,no,yes,contains legacy-contaminated ROI neuroagent and trivially perfect net/rec families
+benchmarks/reports/full_runs/unified_eval_merged_full_process_scores_20260421.csv,merged_report,all_families,1000 scored rows,mixed,medium,high,no,yes,good for forensic trace but not direct paper conclusion
+benchmarks/reports/full_runs/audit_20260421/findings.csv,audit_report,all_families,N/A,not_applicable,high,not_applicable,no,yes,critical historical risk register for contamination and mismatch
+benchmarks/reports/full_runs/anomaly_score_audit_20260422.md,audit_report,all_families,representative anomalies,not_applicable,medium,not_applicable,no,yes,root-cause explanation for abnormal perfect-score patterns
+benchmarks/reports/full_runs/rerun30_metric_process_comparison_guarded_20260422.md,audit_report,all_families,30-case compare,guard_only,low,low,no,yes,explicitly documents contaminated_prediction_payload status in guarded run
+benchmarks/reports/full_runs/rerun30_roi_clean_raw_scores_20260422.csv,scored_report,roi_quant,6 cases,yes,low,low,yes,yes,best compact table proving post-fix raw-source ROI scoring path
+reports/paper_main_benchmark_rerun_summary.csv,paper_summary,atlas_centric,150 cases (claimed),mixed,medium,medium,partial,yes,use with strict run/version audit and no mixing with contaminated historical runs
+reports/paper_table_inputs_formal_family_summary.csv,paper_summary,network_report+recovery,formal families,not_applicable,low,low,no,yes,formal-family appendix table not main benchmark ability table
