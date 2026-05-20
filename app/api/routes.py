@@ -33,6 +33,31 @@ def _safe_under_temp(path_value: str) -> Path:
         raise HTTPException(status_code=400, detail="path escapes temp_data")
     return candidate
 
+
+def _resolve_demo_file(demo_source: str | None) -> str | None:
+    """
+    将前端 demo_source 映射为后端可执行的本地文件路径。
+    统一落在 temp_data/_demo 下，避免后续步骤写入只读目录。
+    """
+    source = (demo_source or "").strip().lower()
+    if not source:
+        return None
+    if source != "mni152":
+        raise HTTPException(status_code=400, detail=f"unsupported demo_source: {demo_source}")
+
+    demo_dir = TEMP_DATA_DIR / "_demo"
+    demo_dir.mkdir(parents=True, exist_ok=True)
+    demo_path = demo_dir / "mni152_2mm.nii.gz"
+
+    ref_path = Path(toolbox._ensure_ref_mni_path()).resolve()
+    if not ref_path.exists():
+        raise HTTPException(status_code=500, detail="demo template not found")
+
+    if (not demo_path.exists()) or demo_path.stat().st_mtime < ref_path.stat().st_mtime:
+        shutil.copyfile(str(ref_path), str(demo_path))
+
+    return str(demo_path)
+
 @router.get("/preview/{filename}")
 async def preview_nifti(filename: str):
     """
@@ -137,7 +162,8 @@ async def roi_mask(
 @router.post("/analyze")
 async def analyze_endpoint(
     query: str = Form(...),
-    file: UploadFile = File(None)
+    file: UploadFile = File(None),
+    demo_source: str = Form(None),
 ):
     # 1. 保存文件 (代码保持不变)
     file_path = None
@@ -148,6 +174,8 @@ async def analyze_endpoint(
         file_path = os.path.join(upload_dir, safe_name)
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
+    elif demo_source:
+        file_path = _resolve_demo_file(demo_source)
     
     # 2. 强制 Inspect (代码保持不变)
     print(f"🕵️ [System] Inspecting file: {file_path}")

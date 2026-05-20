@@ -7,6 +7,15 @@ from app.core.toolbox import toolbox
 from app.core.utils import resolve_step_args 
 from app.agents.evaluator import evaluator_agent
 
+
+def _should_retry_without_source_file(err: TypeError) -> bool:
+    msg = str(err)
+    return (
+        "unexpected keyword argument 'source_file'" in msg
+        or "got an unexpected keyword argument 'source_file'" in msg
+        or "multiple values for argument 'source_file'" in msg
+    )
+
 async def executer_agent(plan_json, file_path):
     """
     生成器函数：流式执行步骤，实时返回日志。
@@ -219,7 +228,7 @@ async def executer_agent(plan_json, file_path):
                         yield {"type": "executer_log", "content": f"⚠️ roi_update skipped: {e}"}
 
                 except TypeError as e:
-                    if 'source_file' in real_args:
+                    if 'source_file' in real_args and _should_retry_without_source_file(e):
                         msg = f"⚠️ [Executer] TypeError encountered, retrying without 'source_file'. Error: {e}"
                         print(msg)
                         yield {"type": "executer_log", "content": msg}

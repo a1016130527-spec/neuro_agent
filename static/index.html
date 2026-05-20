@@ -77,7 +77,7 @@
                     <i class="fa-solid fa-cloud-arrow-up text-2xl text-slate-500 mb-1 group-hover:text-blue-400 transition-colors"></i>
                     <p class="text-slate-400 text-xs">点击或拖拽 .nii 或 .nii.gz 文件</p>
                 </div>
-                <input id="fileInput" type="file" accept=".nii,.nii.gz" class="hidden">
+                <input id="fileInput" type="file" accept=".nii,.gz,application/gzip,application/octet-stream" class="hidden">
                 <div id="fileInfoPanel" class="mt-3 hidden items-center gap-3 bg-slate-800/50 p-2 rounded border border-slate-700">
                     <p id="fileName" class="text-xs font-bold text-white truncate flex-1">filename.nii.gz</p>
                     <i class="fa-solid fa-check-circle text-green-500 text-sm"></i>
@@ -275,6 +275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ===== 状态 & DOM =====
   let selectedFile = null;
+  let selectedDemoSource = null;
   let lastOverlayUrl = null;
   let myChart = null;
   let plannerBuffer = '';
@@ -407,6 +408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const PROGRESS_STEP_MAX = 3;
   const PROGRESS_GHOST_CAP = 95;
   let activeTab = 'results';
+  let plannerFinished = false;
   let executerStarted = false;
   let executerFinished = false;
 
@@ -460,6 +462,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function startRunningStatus() {
     runStartTs = Date.now();
     setActiveTab('planner');
+    plannerFinished = false;
     executerStarted = false;
     executerFinished = false;
     if (executerStatusWrap) {
@@ -707,6 +710,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function isGzFileName(name) {
     return /\.gz$/i.test(name || '');
+  }
+
+  function isSupportedNiftiUpload(name) {
+    const lower = String(name || '').toLowerCase();
+    return lower.endsWith('.nii') || lower.endsWith('.nii.gz');
   }
 
   async function readFileToArrayBuffer(file) {
@@ -1074,7 +1082,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const raw = files[0];
     const safeName = (raw.name || 'upload.nii').split('\\').pop().split('/').pop();
+
+    if (!isSupportedNiftiUpload(safeName)) {
+      fileInput.value = '';
+      appendExecLog(`❌ 不支持的文件类型：${safeName}。请上传 .nii 或 .nii.gz 文件`);
+      alert('仅支持上传 .nii 或 .nii.gz 文件');
+      return;
+    }
+
     selectedFile = raw;
+    selectedDemoSource = null;
 
     fileNameEl.textContent = safeName;
     fileInfoPanel.classList.remove('hidden');
@@ -1102,6 +1119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       appendExecLog('尝试加载示例脑图（MNI152）...');
       try {
         selectedFile = null;
+        selectedDemoSource = 'mni152';
         fileInfoPanel.classList.add('hidden');
         fileInfoPanel.classList.remove('flex');
 
@@ -1116,7 +1134,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ================= 开始分析（SSE） =================
   startBtn.addEventListener('click', async () => {
     clearRoiMaskOverlay();
-    if (!selectedFile) {
+    if (!selectedFile && !selectedDemoSource) {
       const ok = confirm('当前未选择本地脑图文件，是否继续使用【示例脑图】进行分析？');
       if (!ok) return;
     }
@@ -1152,7 +1170,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const formData = new FormData();
     formData.append('query', document.getElementById('userQuery').value || '');
-    if (selectedFile) formData.append('file', selectedFile, selectedFile.name);
+    if (selectedFile) {
+      formData.append('file', selectedFile, selectedFile.name);
+    } else if (selectedDemoSource) {
+      formData.append('demo_source', selectedDemoSource);
+    }
 
     plannerOutputEl.innerHTML = '<span class="text-gray-500 animate-pulse">Waiting for planner...</span>';
 
@@ -1215,6 +1237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       plannerOutputEl.parentElement.scrollTop = plannerOutputEl.parentElement.scrollHeight;
     }
     else if (msg.type === 'planner_finish') {
+      plannerFinished = true;
       if (activeTab !== 'planner') setActiveTab('planner');
       let planObj = null;
       try {
@@ -1288,7 +1311,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     else if (msg.type === 'error') {
       appendExecLog(`❌ Error: ${msg.message}`);
-      stopPlannerStatus(false);
+      stopPlannerStatus(plannerFinished);
       stopExecuterStatus(false);
     }
     else if (msg.type === 'executer_finish') {

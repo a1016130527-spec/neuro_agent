@@ -1,1 +1,28 @@
-pyyaml
+# Core API service
+fastapi>=0.110
+uvicorn>=0.23
+python-multipart>=0.0.9
+pydantic>=2.0
+openai>=1.0
+requests>=2.31
+pyyaml>=6.0
+
+# Neuroimaging and scientific computing
+numpy>=1.24
+scipy>=1.11
+pandas>=2.0
+nibabel>=5.0
+nilearn>=0.10
+bctpy>=0.6
+
+# Model serving / training / local tooling used in this repo
+torch>=2.1
+transformers>=4.40
+peft>=0.11
+datasets>=2.18
+bitsandbytes>=0.43
+vllm>=0.5
+modelscope>=1.9
+
+# Legacy / optional paths still imported in this repo
+neuromaps>=0.0.5

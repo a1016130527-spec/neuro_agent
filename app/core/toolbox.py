@@ -122,6 +122,153 @@ class NeuroToolbox:
 
         print(f"✅ [{step}] {msg}")
 
+    def _load_atlas_spec(self, atlas_name="aal", atlas_path=None, atlas_labels_path=None):
+        """
+        Resolve atlas inputs from either a built-in atlas name or explicit files.
+        Returns: (atlas_img, labels, code_to_label, atlas_name_l, desc)
+        """
+        atlas_name_l = str(atlas_name or "aal").lower()
+
+        if atlas_path:
+            if not os.path.exists(atlas_path):
+                raise ValueError(f"atlas_path not found: {atlas_path}")
+
+            atlas_img = nib.load(atlas_path)
+            desc = os.path.basename(atlas_path)
+            labels = []
+            code_to_label = None
+
+            if atlas_labels_path:
+                if not os.path.exists(atlas_labels_path):
+                    raise ValueError(f"atlas_labels_path not found: {atlas_labels_path}")
+                import json
+
+                with open(atlas_labels_path, "r", encoding="utf-8") as f:
+                    labels_info = json.load(f)
+
+                if isinstance(labels_info, dict):
+                    desc = str(labels_info.get("atlas_name") or desc)
+                    raw_labels = labels_info.get("labels") or []
+                elif isinstance(labels_info, list):
+                    raw_labels = labels_info
+                else:
+                    raw_labels = []
+
+                labels = [
+                    l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                    for l in raw_labels
+                ]
+
+                atlas_data = np.squeeze(atlas_img.get_fdata()).astype(int)
+                roi_ids = sorted(int(x) for x in np.unique(atlas_data) if int(x) != 0)
+                if roi_ids and labels:
+                    max_id = max(roi_ids)
+                    if len(labels) >= max_id + 1:
+                        code_to_label = {rid: labels[rid] for rid in roi_ids if rid < len(labels)}
+                    elif len(labels) >= len(roi_ids):
+                        code_to_label = {
+                            rid: labels[idx]
+                            for idx, rid in enumerate(roi_ids)
+                            if idx < len(labels)
+                        }
+
+            return atlas_img, labels, code_to_label, atlas_name_l, desc
+
+        if atlas_name_l == "aal":
+            atlas_img = self.aal_img
+            labels = self.aal_labels
+            code_to_label = self.aal_code_to_label
+            desc = self.aal_desc
+        elif "schaefer" in atlas_name_l:
+            dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
+            atlas_img = nib.load(dataset.maps)
+            labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in dataset.labels
+            ]
+            code_to_label = None
+            desc = "Schaefer 2018 (Functional)"
+        elif "harvard" in atlas_name_l or "oxford" in atlas_name_l:
+            dataset = datasets.fetch_atlas_harvard_oxford("cort-maxprob-thr25-2mm")
+            atlas_img = nib.load(dataset.maps)
+            labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in dataset.labels
+            ]
+            code_to_label = None
+            desc = "Harvard-Oxford"
+        else:
+            dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
+            atlas_img = nib.load(dataset.maps)
+            labels = [
+                l.decode("utf-8") if isinstance(l, bytes) else str(l)
+                for l in dataset.labels
+            ]
+            code_to_label = None
+            desc = "Schaefer (Default)"
+
+        return atlas_img, labels, code_to_label, atlas_name_l, desc
+
+    def _label_name_for_code(self, code, labels, code_to_label=None):
+        try:
+            int_code = int(float(code))
+        except (TypeError, ValueError):
+            return str(code)
+
+        if code_to_label and int_code in code_to_label:
+            return str(code_to_label[int_code])
+
+        if labels:
+            first = str(labels[0]).strip().lower()
+            labels_include_background = first in {"background", "bg", "0"}
+            if labels_include_background and 0 <= int_code < len(labels):
+                return str(labels[int_code])
+            if not labels_include_background and 1 <= int_code <= len(labels):
+                return str(labels[int_code - 1])
+            if 0 <= int_code < len(labels):
+                return str(labels[int_code])
+
+        return f"ROI_{int_code}"
+
+    def _labels_for_extracted_regions(self, masker, labels, code_to_label, n_values):
+        region_ids = getattr(masker, "region_ids_", None)
+        if isinstance(region_ids, dict):
+            codes = []
+            for idx in range(n_values):
+                if idx in region_ids:
+                    code = region_ids[idx]
+                elif str(idx) in region_ids:
+                    code = region_ids[str(idx)]
+                else:
+                    continue
+                try:
+                    if int(float(code)) == 0:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+                codes.append(code)
+            if len(codes) == n_values:
+                return [self._label_name_for_code(code, labels, code_to_label) for code in codes]
+
+        masker_labels = getattr(masker, "labels_", None)
+        if masker_labels is not None:
+            codes = []
+            for code in list(masker_labels):
+                try:
+                    if int(float(code)) == 0:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+                codes.append(code)
+            if len(codes) == n_values:
+                return [self._label_name_for_code(code, labels, code_to_label) for code in codes]
+
+        if len(labels) == n_values:
+            return list(labels)
+        if len(labels) == n_values + 1:
+            return list(labels[1:])
+        return None
+
     def aal_find_lr_ids(self, roi_name: str):
         """
         给定 roi_name（如 Hippocampus），返回 AAL 图谱里对应的左/右 ROI code。
@@ -625,6 +772,33 @@ class NeuroToolbox:
             "sform_code": sform_code,
             "qform_code": qform_code,
         }
+
+    def _is_mni_like_volume(self, img) -> bool:
+        try:
+            shape = tuple(int(x) for x in img.shape[:3])
+        except Exception:
+            return False
+
+        try:
+            zooms = tuple(float(z) for z in img.header.get_zooms()[:3])
+        except Exception:
+            zooms = None
+
+        candidates = []
+        try:
+            candidates.append((tuple(int(x) for x in self.mni_template.shape[:3]), tuple(float(z) for z in self.mni_template.header.get_zooms()[:3])))
+        except Exception:
+            pass
+        candidates.append(((91, 109, 91), (2.0, 2.0, 2.0)))
+
+        for cand_shape, cand_zooms in candidates:
+            if shape != cand_shape:
+                continue
+            if zooms is None:
+                return True
+            if all(abs(a - b) <= 0.1 for a, b in zip(zooms, cand_zooms)):
+                return True
+        return False
 
     def _register_to_mni_ants(self, moving_path: str, out_path: str, interpolation: str = "continuous", progress_cb=None) -> dict:
         import shutil
@@ -1305,6 +1479,8 @@ class NeuroToolbox:
                        如果 Planner 传了 'temp_mni.nii.gz'，就存为这个名字。
         """
         try:
+            import shutil
+
             # 1. 加载
             img = nib.load(source_file)
 
@@ -1357,6 +1533,7 @@ class NeuroToolbox:
 
             # 4. 判定是否已在 MNI
             mni_check = self._assess_mni_space(img)
+            mni_like = self._is_mni_like_volume(img)
 
             # 5. 已在 MNI -> 可选重采样
             if mni_check.get("is_mni"):
@@ -1380,10 +1557,51 @@ class NeuroToolbox:
                     })
                 return final_save_path
 
+            # 5.5 对典型 MNI-like 统计图不要做 ANTs 解剖配准。
+            # 这类图常见于 NeuroVault/SPM，只有朝向或 affine 表达不同，
+            # 直接重采样到模板即可；强行配准到 T1 模板可能把稀疏激活图变成全 0。
+            if mni_like:
+                resampled_img = resample_to_img(img, self.mni_template, interpolation=interpolation)
+                resampled_img.to_filename(final_save_path)
+                self._log(
+                    "preprocessing",
+                    f"Resampled (MNI-like volume) and SAVED to: {final_save_path}",
+                    meta={"is_mni": False, "is_mni_like": True},
+                )
+                self._write_provenance(final_save_path, {
+                    "mode": "mni_like_resample",
+                    "mni_check": mni_check,
+                    "is_mni_like": True,
+                    "interpolation": interpolation,
+                })
+                return final_save_path
+
             # 6. 不在 MNI -> 真实配准（默认 ANTs）
             method = kwargs.get("method", "ants")
             if method != "ants":
                 raise RuntimeError(f"Unsupported registration method: {method}. Only ANTs is supported by default.")
+
+            allow_mni_like_resample_fallback = bool(kwargs.get("allow_mni_like_resample_fallback"))
+            ants_missing = not shutil.which("antsRegistration") or not shutil.which("antsApplyTransforms")
+            if ants_missing and allow_mni_like_resample_fallback and self._is_mni_like_volume(img):
+                resampled_img = resample_to_img(img, self.mni_template, interpolation=interpolation)
+                resampled_img.to_filename(final_save_path)
+                fallback_meta = {
+                    "method": "resample_to_template",
+                    "reason": "ants_missing_mni_like_input",
+                }
+                self._log(
+                    "preprocessing",
+                    f"ANTs unavailable; resampled MNI-like input and SAVED to: {final_save_path}",
+                    meta={"is_mni": False, "registration": fallback_meta},
+                )
+                self._write_provenance(final_save_path, {
+                    "mode": "resample_fallback",
+                    "mni_check": mni_check,
+                    "registration": fallback_meta,
+                    "interpolation": interpolation,
+                })
+                return final_save_path
 
             progress_cb = kwargs.get("_progress_cb")
             reg_result = self._register_to_mni_ants(
@@ -1420,6 +1638,7 @@ class NeuroToolbox:
           output_path: (Planner 必须指定) 提取结果的保存路径，建议以 .json 结尾
         """
         import json
+        import nibabel as nib
         import numpy as np
         
         # 1. 路径防御
@@ -1467,62 +1686,86 @@ class NeuroToolbox:
 
         try:
             # 2. 准备图谱
-            atlas_name_l = atlas_name.lower()
-            if atlas_name_l == "aal":
-                atlas_img = self.aal_img
-                labels = self.aal_labels
-                desc = self.aal_desc
-            elif "schaefer" in atlas_name_l:
-                dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
-                atlas_img = nib.load(dataset.maps)
-                labels = [
-                    l.decode("utf-8") if isinstance(l, bytes) else str(l)
-                    for l in dataset.labels
-                ]
-                desc = "Schaefer 2018 (Functional)"
-            else:
-                # 默认 fallback
-                dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
-                atlas_img = nib.load(dataset.maps)
-                labels = dataset.labels
-                desc = "Schaefer (Default)"
+            atlas_path = kwargs.get("atlas_path")
+            atlas_labels_path = kwargs.get("atlas_labels_path")
+            atlas_img, labels, code_to_label, atlas_name_l, desc = self._load_atlas_spec(
+                atlas_name=atlas_name,
+                atlas_path=atlas_path,
+                atlas_labels_path=atlas_labels_path,
+            )
 
             # 3. 提取数据 (Nilearn)
+            roi_policy = str(
+                kwargs.get("roi_labels_resampling_policy")
+                or kwargs.get("roi_grid_policy")
+                or "data"
+            ).strip().lower()
+            if roi_policy in {"atlas_to_input", "labels_to_input", "data", "auto"}:
+                resampling_target = "data"
+                roi_grid_policy = "atlas_to_input"
+            elif roi_policy in {"input_to_atlas", "input_to_labels", "labels"}:
+                resampling_target = "labels"
+                roi_grid_policy = "input_to_atlas"
+            else:
+                raise ValueError(f"unsupported roi_labels_resampling_policy: {roi_policy}")
+            roi_positive_only = str(kwargs.get("roi_positive_only", "false")).strip().lower() in {"1", "true", "yes", "on"}
+            source_img = nib.load(source_file)
+            source_data = np.asarray(source_img.get_fdata(dtype=np.float32))
+            positive_mask_img = None
+            if roi_positive_only:
+                positive_mask = (np.isfinite(source_data) & (source_data > 0)).astype(np.uint8)
+                positive_mask_img = nib.Nifti1Image(positive_mask, source_img.affine, source_img.header)
             try:
-                # nilearn old API
                 masker = NiftiLabelsMasker(
                     labels_img=atlas_img,
+                    mask_img=positive_mask_img,
                     standardize=False,
-                    resample_to_img=self.mni_template,
+                    resampling_target=resampling_target,
                     verbose=0,
                 )
             except TypeError:
-                # nilearn new API (resample_to_img removed)
                 masker = NiftiLabelsMasker(
                     labels_img=atlas_img,
+                    mask_img=positive_mask_img,
                     standardize=False,
-                    resampling_target="data",
                     verbose=0,
                 )
             
             # fit_transform 返回的是 numpy array
             data_extracted = masker.fit_transform(source_file) # shape: (1, n_rois)
             data_extracted = np.asarray(data_extracted)
-            if data_extracted.ndim == 1:
+            if data_extracted.ndim == 0:
+                data_extracted = data_extracted.reshape(1, 1)
+            elif data_extracted.ndim == 1:
                 data_extracted = data_extracted.reshape(1, -1)
-            if data_extracted.shape[1] != len(labels):
-                if len(labels) == data_extracted.shape[1] + 1:
-                    # Common case: labels include background entry at index 0.
-                    labels = labels[1:]
-                else:
-                    raise ValueError(
-                        f"parcellate_and_extract: extracted data size mismatch. "
-                        f"values={data_extracted.shape}, labels={len(labels)}"
-                    )
+            abs_img = nib.Nifti1Image(
+                np.abs(np.where(np.isfinite(source_data), source_data, 0.0)),
+                source_img.affine,
+                source_img.header,
+            )
+            abs_extracted = masker.fit_transform(abs_img)
+            abs_extracted = np.asarray(abs_extracted)
+            if abs_extracted.ndim == 0:
+                abs_extracted = abs_extracted.reshape(1, 1)
+            elif abs_extracted.ndim == 1:
+                abs_extracted = abs_extracted.reshape(1, -1)
+            extracted_labels = self._labels_for_extracted_regions(
+                masker,
+                labels,
+                code_to_label,
+                data_extracted.shape[1],
+            )
+            if extracted_labels is None:
+                raise ValueError(
+                    f"parcellate_and_extract: extracted data size mismatch. "
+                    f"values={data_extracted.shape}, labels={len(labels)}"
+                )
+            labels = extracted_labels
             
             # 4. 数据清洗与序列化准备
             # JSON 不支持 numpy 类型，必须转为 Python list 和 float
-            clean_values = data_extracted[0].tolist() 
+            clean_values = data_extracted[0].tolist()
+            clean_mean_abs_values = abs_extracted[0].tolist()
             
             clean_labels = []
             for l in labels:
@@ -1535,7 +1778,12 @@ class NeuroToolbox:
             data_package = {
                 "description": f"Extracted using {desc}",
                 "atlas_name": atlas_name, # 用于下一步验证
+                "atlas_path": atlas_path,
+                "atlas_labels_path": atlas_labels_path,
                 "values": clean_values,
+                "mean_abs_values": clean_mean_abs_values,
+                "roi_labels_resampling_policy": roi_grid_policy,
+                "roi_positive_only": roi_positive_only,
                 "labels": clean_labels,
                 "source_nifti": source_file
             }
@@ -2135,8 +2383,11 @@ class NeuroToolbox:
 
         # ---- Results ----
         results = {}
+        analysis_type = None
         if isinstance(data, dict):
+            analysis_type = data.get("analysis_type")
             if "lateralization_index" in data:
+                analysis_type = analysis_type or "lateralization"
                 results["lateralization"] = {
                     "roi": data.get("target_roi"),
                     "li": data.get("lateralization_index"),
@@ -2145,8 +2396,33 @@ class NeuroToolbox:
                     "interpretation": data.get("interpretation"),
                 }
             if "sigma_small_worldness" in data:
+                analysis_type = analysis_type or "graph_metrics"
                 results["graph_metrics"] = {
                     "sigma_small_worldness": data.get("sigma_small_worldness"),
+                }
+            if data.get("regions") and data.get("analysis_type") == "region_functional_enrichment":
+                analysis_type = "region_functional_enrichment"
+                results["region_functional_enrichment"] = {
+                    "regions": data.get("regions") or [],
+                    "region_mode": data.get("region_mode"),
+                    "top_k_terms": data.get("top_k_terms"),
+                    "permubot": data.get("permubot"),
+                    "permu_mode": data.get("permu_mode"),
+                    "permu_times": data.get("permu_times"),
+                    "mask_file": data.get("mask_file"),
+                    "source_nifti": data.get("source_nifti"),
+                }
+            if data.get("top_rois") and data.get("analysis_type") == "auto_atlas_annotation":
+                analysis_type = "auto_atlas_annotation"
+                results["auto_atlas_annotation"] = {
+                    "top_rois": data.get("top_rois") or [],
+                    "atlas_used": data.get("atlas_used"),
+                    "atlas_desc": data.get("atlas_desc"),
+                    "threshold": data.get("threshold"),
+                    "top_k": data.get("top_k"),
+                    "atlas_path": data.get("atlas_path"),
+                    "atlas_labels_path": data.get("atlas_labels_path"),
+                    "source_nifti": data.get("source_nifti"),
                 }
 
         # ---- Provenance ----
@@ -2181,6 +2457,13 @@ class NeuroToolbox:
                 rows.append(f"<tr><td>{_html_escape(k)}</td><td>{_html_escape('' if v is None else v)}</td></tr>")
             return "\n".join(rows)
 
+        def _bool_label(value):
+            if value is True:
+                return "Enabled"
+            if value is False:
+                return "Disabled"
+            return "NA"
+
         def _html_escape(value):
             if value is None:
                 return ""
@@ -2204,10 +2487,57 @@ class NeuroToolbox:
                 return fallback
             return max(lo, min(hi, v))
 
+        def _format_task_name(raw):
+            if not raw:
+                return None
+            mapping = {
+                "lateralization": "Lateralization Analysis",
+                "region_functional_enrichment": "Region Functional Enrichment",
+                "region_gene_enrichment": "Region Gene Enrichment",
+                "gene_expression_map": "Gene Expression Mapping",
+                "gene_expression_decoding": "Gene Expression Decoding",
+                "receptor_gene_colocalization": "Receptor-Gene Colocalization",
+                "fc_functional_enrichment": "Functional Connectivity Enrichment",
+                "auto_atlas_annotation": "Auto Atlas Annotation",
+                "graph_metrics": "Graph Metrics Analysis",
+                "threshold_matrix": "Connectivity Matrix Thresholding",
+                "static_morphometric_network": "Static Morphometric Network",
+                "parcellation": "Parcellation",
+            }
+            text = str(raw).strip()
+            if not text:
+                return None
+            if text in mapping:
+                return mapping[text]
+            return text.replace("_", " ").replace("-", " ").title()
+
         generated_at = time.strftime("%Y-%m-%d %H:%M:%S")
-        subject = "Functional Connectivity" if results else "Neuroimaging Analysis"
+        subject = "Functional Connectivity" if results.get("graph_metrics") else "Neuroimaging Analysis"
         standard_space = methods.get("space_standardization") or "MNI152"
         atlas = methods.get("atlas") or "AAL"
+        task_name = None
+        for step in reversed(trace_log):
+            meta = step.get("meta") or {}
+            task_name = (
+                meta.get("task_name")
+                or meta.get("analysis_name")
+                or meta.get("analysis_type")
+                or step.get("step")
+            )
+            task_name = _format_task_name(task_name)
+            if task_name:
+                break
+        if not task_name:
+            task_name = "Neuro Analysis"
+
+        if not analysis_type:
+            for step in reversed(trace_log):
+                meta = step.get("meta") or {}
+                analysis_type = meta.get("analysis_type")
+                if analysis_type:
+                    break
+        if not analysis_type and task_name:
+            analysis_type = str(task_name).strip().lower().replace(" ", "_")
 
         lat = (results.get("lateralization") or {}) if isinstance(results, dict) else {}
         has_lat = bool(lat)
@@ -2246,6 +2576,307 @@ class NeuroToolbox:
             )
         else:
             results_sentence = "No primary lateralization findings were generated for this run."
+
+        rfe = (results.get("region_functional_enrichment") or {}) if isinstance(results, dict) else {}
+        rfe_regions = rfe.get("regions") or []
+        top_region = rfe_regions[0] if rfe_regions else None
+        top_terms = (top_region or {}).get("terms") or []
+        ann = (results.get("auto_atlas_annotation") or {}) if isinstance(results, dict) else {}
+        ann_top_rois = ann.get("top_rois") or []
+
+        if analysis_type == "region_functional_enrichment":
+            subject = "Functional Annotation"
+            roi = f"Region {top_region.get('region_id')}" if top_region else "Functional Enrichment"
+            top_term = top_terms[0] if top_terms else None
+            status_badge = "warning" if not top_terms else "normal"
+            status_text = "Pending Review" if not top_terms else "Top-K Terms Available"
+            if top_term:
+                results_sentence = (
+                    f"Top-ranked term for region {_html_escape(top_region.get('region_id'))} is "
+                    f"<strong>{_html_escape(top_term.get('term'))}</strong> "
+                    f"(activated_voxels={_html_escape(top_term.get('activated_voxels'))}, "
+                    f"activation_fraction={_html_escape(_fmt_num(top_term.get('activation_fraction'), 4))}, "
+                    f"p_value={_html_escape(_fmt_num(top_term.get('p_value'), 4))})."
+                )
+            else:
+                results_sentence = "No top-k enrichment terms were available for this run."
+        elif analysis_type == "auto_atlas_annotation":
+            subject = "Atlas Annotation"
+            roi = ann_top_rois[0].get("label") if ann_top_rois else "Atlas Annotation"
+            status_badge = "warning" if not ann_top_rois else "normal"
+            status_text = "Pending Review" if not ann_top_rois else "Top-K ROIs Available"
+            top_roi = ann_top_rois[0] if ann_top_rois else None
+            if top_roi:
+                results_sentence = (
+                    f"Top-ranked ROI is <strong>{_html_escape(top_roi.get('label'))}</strong> "
+                    f"(roi_id={_html_escape(top_roi.get('roi_id'))}, "
+                    f"peak_abs_value={_html_escape(_fmt_num(top_roi.get('peak_abs_value'), 4))}, "
+                    f"mean_value={_html_escape(_fmt_num(top_roi.get('mean_value'), 4))}, "
+                    f"activated_voxel_fraction={_html_escape(_fmt_num(top_roi.get('activated_voxel_fraction'), 4))})."
+                )
+            else:
+                results_sentence = "No top-k atlas annotation ROIs were available for this run."
+
+        results_html = ""
+        methods_html = ""
+        qa_text = ""
+
+        if analysis_type == "region_functional_enrichment":
+            if top_terms:
+                header_cells = [
+                    "<th>Rank</th>",
+                    "<th>Term</th>",
+                    "<th>Term Index</th>",
+                    "<th>Activated Voxels</th>",
+                    "<th>Activation Fraction</th>",
+                    "<th>P Value</th>",
+                ]
+                has_permu = any("permu_p_value" in term for term in top_terms)
+                if has_permu:
+                    header_cells.append("<th>Permutation P Value</th>")
+
+                body_rows = []
+                for rank, term in enumerate(top_terms, start=1):
+                    cols = [
+                        f"<td>{rank}</td>",
+                        f"<td>{_html_escape(term.get('term'))}</td>",
+                        f"<td class=\"mono\">{_html_escape(term.get('term_index'))}</td>",
+                        f"<td class=\"mono\">{_html_escape(term.get('activated_voxels'))}</td>",
+                        f"<td class=\"mono\">{_html_escape(_fmt_num(term.get('activation_fraction'), 6))}</td>",
+                        f"<td class=\"mono\">{_html_escape(_fmt_num(term.get('p_value'), 6))}</td>",
+                    ]
+                    if has_permu:
+                        cols.append(f"<td class=\"mono\">{_html_escape(_fmt_num(term.get('permu_p_value'), 6))}</td>")
+                    body_rows.append("<tr>" + "".join(cols) + "</tr>")
+
+                results_html = f"""
+    <section class="card">
+      <div class="section-title">Top-K Enriched Terms</div>
+      <div class="subtitle">Displaying top {_html_escape(rfe.get('top_k_terms') or len(top_terms))} terms for region {_html_escape(top_region.get('region_id') if top_region else 'NA')} (voxel_count={_html_escape((top_region or {{}}).get('voxel_count'))}).</div>
+      <div style="margin-top: 14px; overflow-x: auto;">
+        <table>
+          <thead><tr>{''.join(header_cells)}</tr></thead>
+          <tbody>
+            {''.join(body_rows)}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Field Definitions</div>
+      <div class="stack-list">
+        <div class="stack-card">
+          <div class="stack-card-title">activated_voxels</div>
+          <div class="stack-card-text">The number of voxels overlapping between the current region and the activation map of a given term.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">activation_fraction</div>
+          <div class="stack-card-text">The proportion of the current region occupied by voxels associated with that term. Computed as activated_voxels / voxel_count.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">p_value</div>
+          <div class="stack-card-text">Right-tail hypergeometric enrichment p-value under the BAT term voxel universe within the brain mask.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">term_index</div>
+          <div class="stack-card-text">Original term index from the BAT term library used for functional annotation lookup.</div>
+        </div>
+      </div>
+    </section>
+"""
+            else:
+                results_html = f"""
+    <section class="card">
+      <div class="section-title">Top-K Enriched Terms</div>
+      <div class="callout warning">No enriched terms were available to render for this functional enrichment run.</div>
+    </section>
+"""
+
+            methods_html = f"""
+    <section class="card">
+      <div class="section-title">Methods</div>
+      <div class="stack-list">
+        <div class="stack-card">
+          <div class="stack-card-title">Spatial Standardization</div>
+          <div class="stack-card-text">Template: {_html_escape(methods.get("template") or "MNI152 T1 (2mm isotropic)")}</div>
+          <div class="stack-card-text">Registration: {_html_escape(methods.get("registration") or "ANTs (Rigid + Affine + SyN)")}</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">Functional Enrichment Strategy</div>
+          <div class="stack-card-text">Atlas: {_html_escape(methods.get("atlas") or "AAL")}</div>
+          <div class="stack-card-text">Region mode: {_html_escape(rfe.get("region_mode") or "by_label")}</div>
+          <div class="stack-card-text">Top-K terms: {_html_escape(rfe.get("top_k_terms"))}</div>
+          <div class="stack-card-text">Permutation test: {_html_escape(_bool_label(rfe.get("permubot")))}</div>
+          <div class="stack-card-text">Permutation mode: {_html_escape(rfe.get("permu_mode") or "NA")}</div>
+          <div class="stack-card-text">Permutation iterations: {_html_escape(rfe.get("permu_times") or "NA")}</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">Statistical Procedure</div>
+          <div class="stack-card-text">Overlap count computed within brain mask voxels.</div>
+          <div class="stack-card-text">Primary significance test: right-tail hypergeometric survival function.</div>
+          <div class="stack-card-text">Mask file: {_html_escape(rfe.get("mask_file") or "BAT brain mask")}</div>
+          <div class="stack-card-text">Source map: {_html_escape(rfe.get("source_nifti") or context.get("uploaded_image"))}</div>
+        </div>
+      </div>
+    </section>
+"""
+            qa_text = (
+                "This report summarizes region-level functional enrichment rather than hemispheric lateralization. "
+                "Terms are ranked by enrichment significance, and the displayed values describe region-term overlap and test settings."
+            )
+        elif analysis_type == "auto_atlas_annotation":
+            header_cells = [
+                "<th>Rank</th>",
+                "<th>ROI Label</th>",
+                "<th>ROI ID</th>",
+                "<th>Hemisphere</th>",
+                "<th>Peak Abs Value</th>",
+                "<th>Mean Value</th>",
+                "<th>Activated Voxel Fraction</th>",
+                "<th>Description</th>",
+            ]
+            body_rows = []
+            for rank, item in enumerate(ann_top_rois, start=1):
+                body_rows.append(
+                    "<tr>" + "".join([
+                        f"<td>{rank}</td>",
+                        f"<td>{_html_escape(item.get('label'))}</td>",
+                        f"<td class=\"mono\">{_html_escape(item.get('roi_id'))}</td>",
+                        f"<td>{_html_escape(item.get('hemisphere') or 'Unknown')}</td>",
+                        f"<td class=\"mono\">{_html_escape(_fmt_num(item.get('peak_abs_value'), 6))}</td>",
+                        f"<td class=\"mono\">{_html_escape(_fmt_num(item.get('mean_value'), 6))}</td>",
+                        f"<td class=\"mono\">{_html_escape(_fmt_num(item.get('activated_voxel_fraction'), 6))}</td>",
+                        f"<td>{_html_escape(item.get('description') or 'NA')}</td>",
+                    ]) + "</tr>"
+                )
+
+            if ann_top_rois:
+                results_html = f"""
+    <section class="card">
+      <div class="section-title">Top-K Annotated ROIs</div>
+      <div class="subtitle">Displaying top {_html_escape(ann.get('top_k') or len(ann_top_rois))} ROIs ranked by peak absolute value.</div>
+      <div style="margin-top: 14px; overflow-x: auto;">
+        <table>
+          <thead><tr>{''.join(header_cells)}</tr></thead>
+          <tbody>
+            {''.join(body_rows)}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Field Definitions</div>
+      <div class="stack-list">
+        <div class="stack-card">
+          <div class="stack-card-title">roi_id</div>
+          <div class="stack-card-text">Atlas region identifier used during annotation lookup and ranking.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">peak_abs_value</div>
+          <div class="stack-card-text">Maximum absolute map value observed within the annotated ROI. This is the primary ranking score in the current implementation.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">mean_value</div>
+          <div class="stack-card-text">Mean signal value across activated voxels inside the ROI after threshold masking.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">activated_voxel_fraction</div>
+          <div class="stack-card-text">Fraction of voxels inside the ROI that pass the annotation mask and contribute to the ROI summary.</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">description</div>
+          <div class="stack-card-text">Atlas-linked annotation text loaded from the configured annotation dictionary when available.</div>
+        </div>
+      </div>
+    </section>
+"""
+            else:
+                results_html = f"""
+    <section class="card">
+      <div class="section-title">Top-K Annotated ROIs</div>
+      <div class="callout warning">No annotated ROI rows were available to render for this atlas annotation run.</div>
+    </section>
+"""
+
+            methods_html = f"""
+    <section class="card">
+      <div class="section-title">Methods</div>
+      <div class="stack-list">
+        <div class="stack-card">
+          <div class="stack-card-title">Spatial Standardization</div>
+          <div class="stack-card-text">Template: {_html_escape(methods.get("template") or "MNI152 T1 (2mm isotropic)")}</div>
+          <div class="stack-card-text">Registration: {_html_escape(methods.get("registration") or "ANTs (Rigid + Affine + SyN)")}</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">Atlas Annotation Strategy</div>
+          <div class="stack-card-text">Atlas: {_html_escape(ann.get("atlas_used") or methods.get("atlas") or "AAL")}</div>
+          <div class="stack-card-text">Atlas description: {_html_escape(ann.get("atlas_desc") or "NA")}</div>
+          <div class="stack-card-text">Threshold: {_html_escape(ann.get("threshold") if ann.get("threshold") is not None else "None (all voxels)")}</div>
+          <div class="stack-card-text">Top-K ROIs: {_html_escape(ann.get("top_k"))}</div>
+        </div>
+        <div class="stack-card">
+          <div class="stack-card-title">Annotation Sources</div>
+          <div class="stack-card-text">Atlas image path: {_html_escape(ann.get("atlas_path") or "Built-in atlas resource")}</div>
+          <div class="stack-card-text">Atlas labels path: {_html_escape(ann.get("atlas_labels_path") or "Built-in label mapping")}</div>
+          <div class="stack-card-text">Source map: {_html_escape(ann.get("source_nifti") or context.get("uploaded_image"))}</div>
+          <div class="stack-card-text">Ranking rule: ROI rows are sorted by peak absolute value in descending order.</div>
+        </div>
+      </div>
+    </section>
+"""
+            qa_text = (
+                "This report summarizes static-map atlas annotation rather than hemispheric lateralization. "
+                "The displayed ROI rows describe which atlas regions best match the uploaded map and how they were ranked."
+            )
+        else:
+            results_html = f"""
+    <section class="card">
+      <div class="section-title">Results (Visual-first)</div>
+      <div class="results-metrics">
+        <div class="metric-block">
+          <div class="bar-label"><span>Left Hemisphere</span><span class="mono">{_fmt_num(left_value, 3)}</span></div>
+          <div class="bar"><div class="bar-fill" style="width:{left_pct}%"></div></div>
+        </div>
+        <div class="metric-block">
+          <div class="bar-label"><span>Right Hemisphere</span><span class="mono">{_fmt_num(right_value, 3)}</span></div>
+          <div class="bar"><div class="bar-fill" style="width:{right_pct}%"></div></div>
+        </div>
+        <div class="metric-block">
+          <div class="bar-label"><span>Lateralization Index (LI)</span><span class="mono">{_html_escape(li_value)}</span></div>
+          <div class="li-scale"><div class="li-marker"></div></div>
+          <div class="bar-label"><span>-1.0 Left</span><span>0.0 Symmetric</span><span>+1.0 Right</span></div>
+        </div>
+      </div>
+      <div class="callout" style="margin-top: 14px;">
+        {results_sentence}
+        <div style="margin-top: 6px;" class="badge {status_badge}">Clinical Interpretation: {_html_escape(status_text)}</div>
+      </div>
+    </section>
+"""
+            methods_html = f"""
+    <section class="card">
+      <div class="section-title">Methods</div>
+      <div class="grid">
+        <div class="callout">
+          <strong>Spatial Standardization</strong>
+          <div class="subtitle">Template: {_html_escape(methods.get("template") or "MNI152 T1 (2mm isotropic)")}</div>
+          <div class="subtitle">Registration: {_html_escape(methods.get("registration") or "ANTs (Rigid + Affine + SyN)")}</div>
+        </div>
+        <div class="callout">
+          <strong>Atlas</strong>
+          <div class="subtitle">{_html_escape(methods.get("atlas") or "Automated Anatomical Labeling (AAL)")}</div>
+        </div>
+      </div>
+    </section>
+"""
+            qa_text = (
+                "Connectivity matrix was not provided. Lateralization analysis was performed on voxel-level connectivity data. "
+                "Network-level metrics were not computed."
+                if not has_matrix else
+                "Connectivity matrix checks were available for this run. See provenance for details."
+            )
 
         html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -2301,12 +2932,44 @@ class NeuroToolbox:
     .subtitle {{
       color: var(--muted);
       font-size: 13px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }}
+    .report-hero {{
+      padding: 24px;
+      background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.82), rgba(15, 23, 42, 0.7)),
+        radial-gradient(circle at top right, rgba(34, 197, 94, 0.12), transparent 36%);
+    }}
+    .report-head {{
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }}
+    .report-title-group {{
+      min-width: 0;
+    }}
+    .report-title {{
+      margin: 0;
+      font-size: 34px;
+      line-height: 1.05;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }}
+    .report-timestamp {{
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
     }}
     .badge {{
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
+      padding: 6px 12px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
@@ -2316,47 +2979,78 @@ class NeuroToolbox:
     .badge.normal {{ background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }}
     .badge.warning {{ background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }}
     .badge.alert {{ background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }}
-    .meta-list {{
+    .finding-block {{
+      margin-top: 22px;
+      padding-top: 22px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+    }}
+    .eyebrow {{
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #9fb0c8;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }}
+    .finding-value {{
+      margin-top: 10px;
+      font-size: 28px;
+      line-height: 1.15;
+      font-weight: 700;
+      color: #f8fafc;
+      word-break: break-word;
+    }}
+    .report-meta {{
+      margin-top: 18px;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-      margin-top: 16px;
+      gap: 14px 18px;
     }}
-    .meta-item {{
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 12px;
+    .report-meta-item {{
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+      padding: 10px 0;
     }}
-    .meta-item span {{
-      display: block;
-      font-size: 11px;
+    .report-meta-item .meta-label {{
       color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-      margin-bottom: 6px;
+      font-size: 12px;
+      line-height: 1.4;
+      text-transform: none;
     }}
-    .meta-item strong {{
-      font-size: 14px;
+    .report-meta-item .meta-value {{
+      color: #dbe7f5;
+      font-size: 15px;
       font-weight: 600;
-      color: #f8fafc;
+      line-height: 1.4;
+      word-break: break-word;
     }}
     .chart-block {{
       display: flex;
       flex-direction: column;
       gap: 12px;
     }}
+    .results-metrics {{
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }}
+    .metric-block {{
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }}
     .bar {{
       height: 12px;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.15);
+      background: rgba(148, 163, 184, 0.12);
       position: relative;
       overflow: hidden;
     }}
     .bar-fill {{
       height: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(34, 197, 94, 0.85));
+      background: linear-gradient(90deg, rgba(148, 163, 184, 0.3), rgba(148, 163, 184, 0.58));
     }}
     .bar-label {{
       display: flex;
@@ -2368,14 +3062,14 @@ class NeuroToolbox:
       position: relative;
       height: 12px;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(239, 68, 68, 0.6), rgba(148, 163, 184, 0.3), rgba(34, 197, 94, 0.8));
+      background: linear-gradient(90deg, rgba(148, 163, 184, 0.24), rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.24));
     }}
     .li-marker {{
       position: absolute;
       top: -4px;
       width: 2px;
       height: 20px;
-      background: #f8fafc;
+      background: #cbd5e1;
       left: {li_pos:.1f}%;
       transform: translateX(-1px);
       box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.8);
@@ -2390,16 +3084,51 @@ class NeuroToolbox:
       border-radius: 12px;
       border: 1px solid var(--line);
       background: rgba(15, 23, 42, 0.55);
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }}
+    .callout strong {{
+      display: block;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }}
     .callout.warning {{
       border-color: rgba(245, 158, 11, 0.5);
       background: rgba(245, 158, 11, 0.12);
       color: #fde68a;
     }}
+    .stack-list {{
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }}
+    .stack-card {{
+      padding: 16px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(15, 23, 42, 0.55);
+    }}
+    .stack-card-title {{
+      font-size: 14px;
+      line-height: 1.4;
+      font-weight: 700;
+      color: #f8fafc;
+    }}
+    .stack-card-text {{
+      margin-top: 6px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--muted);
+    }}
     .mono {{
       font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
       font-size: 12px;
       color: #cbd5f5;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: normal;
     }}
     details {{
       border-radius: 12px;
@@ -2434,65 +3163,69 @@ class NeuroToolbox:
     @media (max-width: 680px) {{
       body {{ padding: 18px; }}
       .title {{ font-size: 20px; }}
+      .card {{ padding: 18px; }}
+      .report-hero {{ padding: 20px; }}
+      .report-head {{
+        flex-direction: column;
+        align-items: flex-start;
+      }}
+      .report-title {{ font-size: 28px; }}
+      .report-timestamp {{ font-size: 12px; }}
+      .finding-block {{
+        margin-top: 18px;
+        padding-top: 18px;
+      }}
+      .finding-value {{ font-size: 24px; }}
+      .report-meta {{
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }}
+      .report-meta-item .meta-value {{ font-size: 14px; }}
     }}
   </style>
 </head>
 <body>
   <div class="page">
-    <section class="card">
-      <div class="title">Neuro Analysis Report</div>
-      <div class="subtitle">Generated at {generated_at}</div>
-      <div class="meta-list">
-        <div class="meta-item"><span>Subject</span><strong>{_html_escape(subject)}</strong></div>
-        <div class="meta-item"><span>Standard Space</span><strong>{_html_escape(standard_space)}</strong></div>
-        <div class="meta-item"><span>Atlas</span><strong>{_html_escape(atlas)}</strong></div>
-        <div class="meta-item"><span>Key Finding</span><strong>{_html_escape(roi)}</strong></div>
-      </div>
-      <div style="margin-top: 14px;">
+    <section class="card report-hero">
+      <div class="report-head">
+        <div class="report-title-group">
+          <h1 class="report-title">Neuro Analysis Report</h1>
+          <div class="report-timestamp">Generated at {generated_at}</div>
+        </div>
         <span class="badge {status_badge}">{_html_escape(status_text)}</span>
       </div>
+      <div class="finding-block">
+        <div class="eyebrow">Key Finding</div>
+        <div class="finding-value">{_html_escape(roi)}</div>
+        <div class="report-meta">
+          <div class="report-meta-item">
+            <span class="meta-label">Task</span>
+            <span class="meta-value">{_html_escape(task_name)}</span>
+          </div>
+          <div class="report-meta-item">
+            <span class="meta-label">Subject:</span>
+            <span class="meta-value">{_html_escape(subject)}</span>
+          </div>
+          <div class="report-meta-item">
+            <span class="meta-label">Atlas</span>
+            <span class="meta-value">{_html_escape(atlas)}</span>
+          </div>
+          <div class="report-meta-item">
+            <span class="meta-label">Standard Space</span>
+            <span class="meta-value">{_html_escape(standard_space)}</span>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <section class="card">
-      <div class="section-title">Results (Visual-first)</div>
-      <div class="grid">
-        <div class="chart-block">
-          <div class="bar-label"><span>Left Hemisphere</span><span class="mono">{_fmt_num(left_value, 3)}</span></div>
-          <div class="bar"><div class="bar-fill" style="width:{left_pct}%"></div></div>
-          <div class="bar-label"><span>Right Hemisphere</span><span class="mono">{_fmt_num(right_value, 3)}</span></div>
-          <div class="bar"><div class="bar-fill" style="width:{right_pct}%"></div></div>
-        </div>
-        <div class="chart-block">
-          <div class="bar-label"><span>Lateralization Index (LI)</span><span class="mono">{_html_escape(li_value)}</span></div>
-          <div class="li-scale"><div class="li-marker"></div></div>
-          <div class="bar-label"><span>-1.0 Left</span><span>0.0 Symmetric</span><span>+1.0 Right</span></div>
-        </div>
-      </div>
-      <div class="callout" style="margin-top: 14px;">
-        {results_sentence}
-        <div style="margin-top: 6px;" class="badge {status_badge}">Clinical Interpretation: {_html_escape(status_text)}</div>
-      </div>
-    </section>
+    {results_html}
 
-    <section class="card">
-      <div class="section-title">Methods</div>
-      <div class="grid">
-        <div class="callout">
-          <strong>Spatial Standardization</strong>
-          <div class="subtitle">Template: {_html_escape(methods.get("template") or "MNI152 T1 (2mm isotropic)")}</div>
-          <div class="subtitle">Registration: {_html_escape(methods.get("registration") or "ANTs (Rigid + Affine + SyN)")}</div>
-        </div>
-        <div class="callout">
-          <strong>Atlas</strong>
-          <div class="subtitle">{_html_escape(methods.get("atlas") or "Automated Anatomical Labeling (AAL)")}</div>
-        </div>
-      </div>
-    </section>
+    {methods_html}
 
     <section class="card">
       <div class="section-title">{_html_escape(qa_title)}</div>
       <div class="callout {qa_badge}">
-        {"Connectivity matrix was not provided. Lateralization analysis was performed on voxel-level connectivity data. Network-level metrics were not computed." if not has_matrix else "Connectivity matrix checks were available for this run. See provenance for details."}
+        {_html_escape(qa_text)}
       </div>
     </section>
 
@@ -2549,6 +3282,7 @@ class NeuroToolbox:
         import json
         import numpy as np
         import os
+        import re
 
         _skip_multimap = kwargs.pop("_skip_multimap", False)
         if not _skip_multimap:
@@ -2637,22 +3371,41 @@ class NeuroToolbox:
         atlas_used = roi_data.get("atlas_name", "Unknown")
 
         if roi_name is None:
-            raise ValueError("calculate_lateralization: roi_name 不能为空。")
+            roi_name = ""
 
-        # -------- 5. 核心计算逻辑 --------
-        target_l = f"{roi_name}_L".lower()
-        target_r = f"{roi_name}_R".lower()
-        idx_l, idx_r = -1, -1
+        def _canonicalize(text):
+            text = str(text or "").strip().lower()
+            text = re.sub(r"^ctx-(lh|rh)-", "", text)
+            text = re.sub(r"(?:^|[_\-\s])(left|right|lh|rh|l|r)(?:$|[_\-\s])", " ", text)
+            text = re.sub(r"[_\-]+", " ", text)
+            text = re.sub(r"\s+", " ", text).strip()
+            return text
 
-        for i, label_str in enumerate(labels):
-            label_lower = str(label_str).lower()
-            if target_l in label_lower:
-                idx_l = i
-            elif target_r in label_lower:
-                idx_r = i
+        def _hemi(label):
+            lower = f" {_canonicalize(label)} "
+            raw = f" {str(label).strip().lower()} "
+            if any(tok in raw for tok in ("_lh_", "_left_", " left ", " lh ", "_l", "_lh")):
+                return "left"
+            if any(tok in raw for tok in ("_rh_", "_right_", " right ", " rh ", "_r", "_rh")):
+                return "right"
+            if re.search(r"(^|[_\-\s])l($|[_\-\s])", raw):
+                return "left"
+            if re.search(r"(^|[_\-\s])r($|[_\-\s])", raw):
+                return "right"
+            if " left " in lower:
+                return "left"
+            if " right " in lower:
+                return "right"
+            return "unknown"
 
-        if idx_l == -1 or idx_r == -1:
-            raise ValueError(f"ROI '{roi_name}' (L/R) not found in atlas '{atlas_used}'.")
+        def _family(label):
+            canonical = _canonicalize(label)
+            parts = [part for part in canonical.split() if not part.isdigit()]
+            return " ".join(parts).strip() or canonical
+
+        query_text = str(roi_name or "").strip()
+        query_canonical = _canonicalize(query_text)
+        query_tokens = {tok for tok in query_canonical.split() if len(tok) > 2 and tok not in {"and", "the", "for", "with", "index", "return", "burden", "lesion"}}
 
         values_arr = np.asarray(values, dtype=float)
         if values_arr.ndim == 0:
@@ -2662,24 +3415,74 @@ class NeuroToolbox:
                 raise ValueError(
                     f"calculate_lateralization: invalid values shape {values_arr.shape} for labels={len(labels)}"
                 )
-        val_l = values_arr[idx_l]
-        val_r = values_arr[idx_r]
+        # -------- 5. 核心计算逻辑 --------
+        grouped = {}
+        for i, label_str in enumerate(labels):
+            label = str(label_str)
+            hemisphere = _hemi(label)
+            if hemisphere not in {"left", "right"}:
+                continue
+            grouped.setdefault(_family(label), {})[hemisphere] = {
+                "idx": i,
+                "label": label,
+                "value": float(abs(values_arr[i])),
+            }
+
+        pair_candidates = []
+        for family_name, hemi_rows in grouped.items():
+            if "left" not in hemi_rows or "right" not in hemi_rows:
+                continue
+            left_item = hemi_rows["left"]
+            right_item = hemi_rows["right"]
+            family_tokens = set(family_name.split())
+            overlap = len(query_tokens & family_tokens) if query_tokens else 0
+            pair_candidates.append(
+                {
+                    "family": family_name,
+                    "left": left_item,
+                    "right": right_item,
+                    "pair_score": float(left_item["value"] + right_item["value"]),
+                    "token_overlap": overlap,
+                }
+            )
+
+        if not pair_candidates:
+            raise ValueError(f"calculate_lateralization: no bilateral ROI pairs found in atlas '{atlas_used}'.")
+
+        pair_candidates.sort(key=lambda item: (-(item["token_overlap"]), -(item["pair_score"]), item["family"]))
+        selected = pair_candidates[0]
+        val_l = float(selected["left"]["value"])
+        val_r = float(selected["right"]["value"])
 
         numerator = np.subtract(val_l, val_r)
         denominator = np.add(val_l, val_r)
-
-        li = 0.0
-        if not np.isclose(denominator, 0):
-            li = float(numerator / denominator)
+        li = None if np.isclose(denominator, 0) else float(numerator / denominator)
+        if li is None:
+            classification = "indeterminate"
+        elif li >= 0.2:
+            classification = "left_lateralized"
+        elif li <= -0.2:
+            classification = "right_lateralized"
+        else:
+            classification = "bilateral"
 
         # -------- 6. 结果构造 & 输出 --------
         result = {
-            "target_roi": roi_name,
+            "target_roi": query_text or selected["family"],
+            "target_region_query": query_canonical or None,
             "data_source": roi_path,
+            "matched_pair": {
+                "family": selected["family"],
+                "left": _family(selected["left"]["label"]),
+                "right": _family(selected["right"]["label"]),
+                "left_roi_name": selected["left"]["label"],
+                "right_roi_name": selected["right"]["label"],
+            },
             "lateralization_index": li,
             "left_value": val_l,
             "right_value": val_r,
-            "interpretation": "Left Dominant" if li > 0.2 else ("Right Dominant" if li < -0.2 else "Symmetric")
+            "classification": classification,
+            "interpretation": "Left Dominant" if classification == "left_lateralized" else ("Right Dominant" if classification == "right_lateralized" else ("Symmetric" if classification == "bilateral" else "Indeterminate")),
         }
         if np.isclose(val_l, 0) and np.isclose(val_r, 0):
             result["warning"] = "ROI values are both 0; lateralization is not informative for this ROI/data."
@@ -2687,13 +3490,15 @@ class NeuroToolbox:
         # ✅ 通用标记：这个结果适合作为“主结果”，Executer 会识别这个标记
         result["_primary"] = True
 
+        li_display = f"{li:.3f}" if li is not None else "NA"
+
         if output_path:
             os.makedirs(os.path.dirname(output_path), exist_ok=True)
             with open(output_path, 'w', encoding='utf-8') as f:
                 json.dump(result, f, indent=4)
-            self._log("lateralization", f"LI calculated: {li:.3f}. Result saved to {output_path}")
+            self._log("lateralization", f"LI calculated: {li_display}. Result saved to {output_path}")
         else:
-            self._log("lateralization", f"LI calculated: {li:.3f} ({result['interpretation']})")
+            self._log("lateralization", f"LI calculated: {li_display} ({result['interpretation']})")
 
         return result
     
@@ -4240,34 +5045,13 @@ class NeuroToolbox:
 
         # ---------- 1) 选择 atlas ----------
 
-        if atlas_name_l == "aal":
-            atlas_img = self.aal_img
-            labels = self.aal_labels
-            code_to_label = self.aal_code_to_label
-            desc = self.aal_desc
-        elif "schaefer" in atlas_name_l:
-            dataset = datasets.fetch_atlas_schaefer_2018(n_rois=100)
-            atlas_img = nib.load(dataset.maps)
-            labels = [
-                l.decode("utf-8") if isinstance(l, bytes) else str(l)
-                for l in dataset.labels
-            ]
-            code_to_label = None
-            desc = "Schaefer 2018 (Functional)"
-        elif "harvard" in atlas_name_l or "oxford" in atlas_name_l:
-            dataset = datasets.fetch_atlas_harvard_oxford("cort-maxprob-thr25-2mm")
-            atlas_img = nib.load(dataset.maps)
-            labels = [
-                l.decode("utf-8") if isinstance(l, bytes) else str(l)
-                for l in dataset.labels
-            ]
-            code_to_label = None
-            desc = "Harvard-Oxford"
-        else:
-            atlas_img = self.aal_img
-            labels = self.aal_labels
-            code_to_label = self.aal_code_to_label
-            desc = f"{self.aal_desc} (Default)"
+        atlas_path = kwargs.get("atlas_path")
+        atlas_labels_path = kwargs.get("atlas_labels_path")
+        atlas_img, labels, code_to_label, atlas_name_l, desc = self._load_atlas_spec(
+            atlas_name=atlas_name,
+            atlas_path=atlas_path,
+            atlas_labels_path=atlas_labels_path,
+        )
 
         # ---------- 2) resample atlas 到 data 空间 ----------
         atlas_rs = resample_to_img(atlas_img, img, interpolation="nearest")
@@ -4345,8 +5129,12 @@ class NeuroToolbox:
             if atlas_name_l == "aal" and code_to_label is not None:
                 label = code_to_label.get(int(rid), f"ROI_{int(rid)}")
             else:
-                if 0 <= int(rid) < len(labels):
+                if code_to_label is not None and int(rid) in code_to_label:
+                    label = code_to_label[int(rid)]
+                elif 0 <= int(rid) < len(labels):
                     label = labels[int(rid)]
+                elif 0 <= int(rid) - 1 < len(labels):
+                    label = labels[int(rid) - 1]
                 else:
                     label = f"ROI_{int(rid)}"
 
@@ -4414,6 +5202,8 @@ class NeuroToolbox:
             "_primary": True,
             "analysis_type": "auto_atlas_annotation",
             "atlas_used": atlas_name,
+            "atlas_path": atlas_path,
+            "atlas_labels_path": atlas_labels_path,
             "atlas_desc": desc,
             "threshold": threshold,
             "top_k": top_k,

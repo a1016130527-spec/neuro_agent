@@ -40,3 +40,21 @@ unsloth_env.__migrated__*
 __pycache__/
 *.pyc
 nibabel-nitest-cifti2-master/
+
+# local tool/session state
+.codex
+
+# local FSL/conda environment
+.fslstats-env/
+
+# generated benchmark outputs and binary benchmark assets
+benchmarks/runs/
+benchmarks/reports/
+benchmarks/**/__pycache__/
+benchmarks/data/assets/
+
+# generated workflow outputs
+results/
+
+# local document drafts / binary paper exports
+*.docx

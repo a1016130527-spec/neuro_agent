@@ -19,6 +19,7 @@ def evaluator_agent(trace_log):
         step_name = step.get('step', '').lower()
         details = str(step.get('details', ''))
         meta = step.get('meta') or {}
+        result = step.get('result') or {}
         analysis_type = (meta.get('analysis_type') or "").lower()
         atlas_meta = meta.get('atlas') or {}
         atlas_id = (atlas_meta.get('id') or "").lower()
@@ -93,6 +94,31 @@ def evaluator_agent(trace_log):
         # --- D. 定量计算检测 ---
         if any(verb in step_name for verb in ['calculate', 'compute', 'analyz', 'measure', 'test', 'report', 'lateral']):
              has_quantitative_calculation = True
+
+        if step_name == "calculate_lateralization":
+            missing_fields = [
+                key for key in ("matched_pair", "left_value", "right_value", "lateralization_index", "classification")
+                if result.get(key) in (None, "", {})
+            ]
+            if missing_fields:
+                evaluation_report.append({
+                    "target_step": step.get('step'),
+                    "type": "warning",
+                    "title": "⚠️ 侧化结果不完整",
+                    "message": "侧化步骤已执行，但结构化输出字段不完整。",
+                    "tech_detail": f"Missing: {', '.join(missing_fields)}"
+                })
+
+        if step_name == "auto_annotate_static_map":
+            top_rois = result.get("top_rois") or []
+            if not top_rois:
+                evaluation_report.append({
+                    "target_step": step.get('step'),
+                    "type": "warning",
+                    "title": "⚠️ 注释结果为空",
+                    "message": "自动注释步骤未产出可用的 top ROI 证据。",
+                    "tech_detail": "Missing: top_rois"
+                })
             
         # --- E. 科学性检查 ---
         if 'implicit_randomization' in details:
