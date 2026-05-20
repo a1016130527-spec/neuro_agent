@@ -1,0 +1,7 @@
+run_repeat_index,case_id,family,completion_status,output_schema_valid,score,runtime_seconds,notes
+aggregate,ANN_TEST_002,annotation,1,1,0.4912,,score_std=0.0
+aggregate,ANN_TEST_020,annotation,1,1,0.4816,,score_std=0.0
+aggregate,ROI_TEST_032,roi_quant,1,1,0.4368,,score_std=0.0
+aggregate,ROI_TEST_069,roi_quant,1,1,1.0,,score_std=0.0
+aggregate,LI_TEST_009,lateralization,1,1,1.0,,score_std=0.0
+aggregate,LI_TEST_020,lateralization,1,1,1.0,,score_std=0.0
